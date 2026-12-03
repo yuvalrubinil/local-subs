@@ -1,0 +1,5 @@
+# AMD / Intel GPUs: Vulkan build, GPU passed in through /dev/dri.
+services:
+  llm:
+    devices:
+      - /dev/dri:/dev/dri

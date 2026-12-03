@@ -1,0 +1,49 @@
+# Install with:  ./install.sh
+# It detects the GPU and sets COMPOSE_FILE in .env to add the matching file:
+#   docker-compose.cuda.yml    NVIDIA (CUDA build)
+#   docker-compose.vulkan.yml  AMD / Intel (Vulkan build)
+# After that, plain `docker compose ...` commands use the right setup.
+
+services:
+  llm:
+    build:
+      context: .
+      dockerfile: docker/llm.Dockerfile
+      args:
+        LLAMA_IMAGE: ${LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-vulkan}
+    restart: unless-stopped
+    environment:
+      MODEL_HF_REPO: ${MODEL_HF_REPO:-tencent/Hy-MT2-7B-GGUF}
+      MODEL_HF_FILE: ${MODEL_HF_FILE:-Hy-MT2-7B-Q4_K_M.gguf}
+      LLM_PARALLEL: ${LLM_PARALLEL:-4}
+      CTX_SIZE: ${CTX_SIZE:-8192}
+      MIN_VRAM_MIB: ${MIN_VRAM_MIB:-6000}
+    volumes:
+      - models:/models
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30m     # first start includes the model download
+      start_interval: 10s
+    # Not published: only the api service talks to it.
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      llm:
+        condition: service_healthy
+    environment:
+      LLM_URL: http://llm:8080
+      MODEL_HF_FILE: ${MODEL_HF_FILE:-Hy-MT2-7B-Q4_K_M.gguf}
+      LLM_PARALLEL: ${LLM_PARALLEL:-4}
+      API_KEY: ${API_KEY:-}
+    ports:
+      - "${API_PORT:-8080}:8000"
+
+volumes:
+  models:
