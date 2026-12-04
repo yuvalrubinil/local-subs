@@ -1,6 +1,6 @@
 # local-subs: local translation API
 
-A small HTTP API that translates text with **Hy-MT2 7B (Q4_K_M)** running locally on your GPU via llama.cpp. It is meant for a home server and is called by devices on the same network. A Stremio addon that uses it is planned next.
+A small HTTP API that translates text with **Hy-MT2 7B (Q4_K_M)** running locally on your GPU via llama.cpp. It is meant for a home server and is called by devices on the same network. It comes with a **Stremio addon** that translates subtitles into your language while you watch.
 
 ## Requirements
 
@@ -34,7 +34,7 @@ git clone <this repo> local-subs && cd local-subs
   - 10 GB or more: 8 at once, context 16384
 - **Several GPUs:** the model server uses one GPU only, preferring a dedicated card over Intel integrated graphics, then the one with the most memory.
 - **Saved choices:** the choices go into a marked block in `.env`, so plain `docker compose` commands keep working afterwards.
-- **First start:** the model is downloaded once into the `models` Docker volume (about 4.6 GB). The script shows the progress and prints the API's address when it's ready.
+- **First start:** the model is downloaded once into the `models` Docker volume (about 4.6 GB). The script shows the progress and prints the API's address and the Stremio addon's install link when it's ready.
 
 Other options:
 
@@ -48,7 +48,7 @@ After a hardware or driver change, run `./install.sh` again.
 Other commands:
 - **Logs:** `docker compose logs -f llm`
 - **Update:** `git pull && ./install.sh`
-- **Uninstall:** `docker compose down -v --rmi all` (also deletes the model)
+- **Uninstall:** `docker compose down -v --rmi all` (also deletes the model and the saved translations)
 
 ## Usage
 
@@ -64,16 +64,42 @@ curl -X POST http://<server-ip>:8080/translate \
 
 | Endpoint | Description |
 |---|---|
-| `POST /translate` | Body: `texts` (list) **or** `text` (string), `target_lang`, and optionally `source_lang`. Translations come back in the same order. |
+| `POST /translate` | Body: `texts` (list) **or** `text` (string), `target_lang`, and optionally `source_lang` and `context`. Translations come back in the same order. |
 | `GET /health` | `200` when the model is ready, `503` while it is loading |
 | `GET /languages` | The 38 supported language codes |
 | `GET /docs` | Interactive API docs |
 
 - **Language codes:** use ISO 639-1 codes (`he`, `en`, `zh-Hant`, ...). ISO 639-2 codes that Stremio uses (`heb`, `eng`, ...) are also accepted.
-- **Repeated text:** repeated segments are translated once and kept in an in-memory cache.
+- **Context:** with `"context": true`, the texts are treated as consecutive lines of one document, such as subtitles. They are translated in groups of 8, so each line is translated with its neighbours in view: who is speaking, gender, what "it" refers to. If the model doesn't return one translation per line, the group is split and tried again; a line on its own is translated with the lines around it given as background. The Stremio addon always uses this.
+- **Repeated text:** without `context`, repeated segments are translated once. Results are kept in an in-memory cache.
 - **Blank segments:** returned as they are.
 
 To find the server's LAN IP, run `hostname -I | awk '{print $1}'` on the server.
+
+## Stremio addon
+
+The addon adds a translated subtitle to every movie and episode in Stremio. It takes the best English subtitle from OpenSubtitles (one that matches your video file when there is one) and translates it with the model on your server, 8 lines at a time so each line is translated with its neighbours as context.
+
+### Install it
+
+1. On any device on your network, open the link that `install.sh` printed at the end:
+   `https://<server-ip-with-dashes>.local-ip.sh:7000/configure`, for example `https://192-168-1-10.local-ip.sh:7000/configure` for a server at `192.168.1.10`.
+2. Choose your language and press **Install in Stremio**. Or copy the address shown below the button and paste it into the search box on Stremio's **Addons** page.
+3. Install it once per Stremio account: Stremio syncs addons to all your devices, including TVs and phones.
+
+### Watching
+
+- Start a movie or an episode, open the subtitles menu and pick the track in your language. It is labelled with the language; the subtitles from other addons appear next to it.
+- **The first time takes a few minutes.** Translation starts as soon as the video starts, from the beginning of the movie. When you pick the track before it is done, the lines translated so far are in your language and the rest are still in English; the first English line says how far along it is. Pick the track again a little later to load the full translation.
+- Finished translations are saved in the `subs` Docker volume, so the next time it loads at once.
+
+### Why the `local-ip.sh` address
+
+Stremio installs addons only over HTTPS, except at `127.0.0.1`. A plain `http://192.168.x.x` address is refused. [local-ip.sh](https://local-ip.sh) is a free public service: the name `192-168-1-10.local-ip.sh` points to `192.168.1.10`, and it publishes a valid HTTPS certificate for these names. The addon downloads that certificate when it starts and checks for a renewed one twice a day.
+
+- Your devices need internet access to look up the name; the subtitles themselves go only between your devices and your server.
+- The certificate's key is public, so the connection is not private from others on the same network. That's fine at home; don't expose the addon to the internet this way.
+- If you only use Stremio on the server itself, you can set `ADDON_TLS=off` and install `http://127.0.0.1:7000/he/manifest.json` instead.
 
 ## Configuration
 
@@ -86,6 +112,10 @@ Edit `.env`, which `install.sh` creates, then run `docker compose up -d`. The ma
 | `MODEL_HF_REPO` / `MODEL_HF_FILE` | `tencent/Hy-MT2-7B-GGUF` / `Hy-MT2-7B-Q4_K_M.gguf` | The model to download |
 | `LLM_PARALLEL` | set by `install.sh` | Segments translated at the same time |
 | `CTX_SIZE` | set by `install.sh` | Total context, shared between the parallel slots |
+| `ADDON_PORT` | `7000` | Port of the Stremio addon on the host |
+| `ADDON_SOURCE_LANGS` | `eng` | Subtitle languages to translate from, in order of preference (ISO 639-2, comma separated), e.g. `eng,spa` |
+| `ADDON_TLS` | `local-ip` | `local-ip` for HTTPS on the network; `off` for plain HTTP (Stremio on the server only) |
+| `ADDON_MAX_JOBS` | `2` | Subtitle files translated at the same time |
 
 ## Troubleshooting
 
@@ -94,6 +124,8 @@ Edit `.env`, which `install.sh` creates, then run `docker compose up -d`. The ma
 - **AMD/Intel but no `/dev/dri` render device:** the GPU driver isn't loaded. Check with `lsmod | grep -E 'amdgpu|i915|xe'`.
 - **Proxmox / VM / LXC:** the GPU must be passed through to the machine that runs Docker.
 - **Model server log says `ERROR: no supported GPU found`:** the container can't see the GPU. Run `./install.sh` again and read its warnings.
+- **The addon's `local-ip.sh` page doesn't open:** some routers block DNS names that point to home addresses ("DNS rebinding protection"). Check with `nslookup 192-168-1-10.local-ip.sh` on the device. If it fails, allow `local-ip.sh` in the router's DNS rebinding settings (Fritz!Box, OpenWrt, pfSense and Pi-hole have one), or set the device's DNS to a public server.
+- **No translated subtitle in Stremio:** OpenSubtitles has no subtitle in a source language for that video. Add more languages to `ADDON_SOURCE_LANGS`. The addon's log shows what it is doing: `docker compose logs -f addon`.
 
 ## Development
 
@@ -102,4 +134,10 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/pytest
 ```
 
-The API tests replace `llama-server` with a fake, so they don't need a GPU or the model.
+The API tests replace `llama-server` with a fake, so they don't need a GPU or the model. The addon tests replace OpenSubtitles and the API with fakes.
+
+To run the addon outside Docker, against an API on this machine:
+
+```bash
+ADDON_API_URL=http://localhost:8080 ADDON_DATA_DIR=./addon-data .venv/bin/python -m addon
+```

@@ -11,7 +11,16 @@ from pydantic import BaseModel, Field, model_validator
 from .cache import LRUCache
 from .config import Settings, get_settings
 from .llm_client import LLMClient, LLMError, LLMUnavailable
-from .prompts import LANGUAGES, build_prompt, resolve_language
+from .prompts import (
+    DELIMITER,
+    LANGUAGES,
+    Language,
+    build_batch_prompt,
+    build_context_prompt,
+    build_prompt,
+    resolve_language,
+    split_batch,
+)
 
 log = logging.getLogger("api")
 
@@ -21,6 +30,11 @@ class TranslateRequest(BaseModel):
     text: str | None = Field(default=None, description="A single segment (alternative to texts).")
     target_lang: str = Field(description="Target language code, e.g. 'he'.")
     source_lang: str | None = Field(default=None, description="Optional source language code.")
+    context: bool = Field(
+        default=False,
+        description="The texts are consecutive parts of one document, such as subtitle lines. "
+        "They are translated in small groups so each one is translated with its neighbours.",
+    )
 
     @model_validator(mode="after")
     def _one_of_text_or_texts(self):
@@ -105,6 +119,19 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
         state = request.app.state
         source_code = source.code if source else None
 
+        if body.context:
+            try:
+                translations = await translate_in_context(state, settings, segments, target, source)
+            except LLMUnavailable as exc:
+                raise HTTPException(503, f"translation model is not ready: {exc}") from exc
+            except LLMError as exc:
+                log.error("llm error: %s", exc)
+                raise HTTPException(502, "translation model returned an error") from exc
+            return TranslateResponse(
+                translations=translations, target_lang=target.code,
+                source_lang=source_code, model=settings.model_name,
+            )
+
         async def translate_one(text: str) -> str:
             if not text.strip():
                 return text
@@ -136,6 +163,70 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
         )
 
     return app
+
+
+def context_groups(lines: list[str], max_lines: int, max_chars: int) -> list[tuple[int, int]]:
+    """Split consecutive lines into (start, end) groups of at most max_lines and about max_chars."""
+    groups, start, chars = [], 0, 0
+    for i, line in enumerate(lines):
+        if i > start and (i - start >= max_lines or chars + len(line) > max_chars):
+            groups.append((start, i))
+            start, chars = i, 0
+        chars += len(line)
+    if lines:
+        groups.append((start, len(lines)))
+    return groups
+
+
+async def translate_in_context(
+    state, settings: Settings, segments: list[str], target: Language, source: Language | None
+) -> list[str]:
+    """Translate consecutive segments in groups with the model card's "Delimiters" prompt.
+    When the model does not return one part per segment, the group is split in half and
+    tried again; a single segment is translated with its neighbours as background."""
+    positions = [i for i, s in enumerate(segments) if s.strip()]
+    lines = [segments[i] for i in positions]
+    source_code = source.code if source else None
+
+    async def complete(prompt: str) -> str:
+        async with state.slots:
+            return await state.llm.complete(prompt)
+
+    async def translate_group(start: int, end: int) -> list[str]:
+        group = lines[start:end]
+        key = ("context", tuple(group), source_code, target.code)
+        if (cached := state.cache.get(key)) is not None:
+            return cached
+        result = None
+        if len(group) > 1 and not any(DELIMITER in line for line in group):
+            output = await complete(build_batch_prompt(group, target, source))
+            result = split_batch(output, len(group))
+            if result is None:
+                log.info("batch of %d lines came back with the wrong number of parts; splitting it", len(group))
+        if result is None and len(group) > 1:
+            middle = (start + end) // 2
+            halves = await asyncio.gather(translate_group(start, middle), translate_group(middle, end))
+            result = halves[0] + halves[1]
+        elif result is None:
+            background = (
+                lines[max(0, start - settings.context_before) : start]
+                + lines[end : end + settings.context_after]
+            )
+            prompt = (
+                build_context_prompt(group[0], background, target, source)
+                if background
+                else build_prompt(group[0], target, source)
+            )
+            result = [await complete(prompt)]
+        state.cache.set(key, result)
+        return result
+
+    groups = context_groups(lines, max(1, settings.context_lines), settings.context_chars)
+    results = await asyncio.gather(*(translate_group(s, e) for s, e in groups))
+    translations = list(segments)  # blank segments stay as they are
+    for position, text in zip(positions, (t for group in results for t in group)):
+        translations[position] = text
+    return translations
 
 
 app = create_app()

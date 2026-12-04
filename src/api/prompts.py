@@ -5,6 +5,7 @@ Language names must be full names: English names in the English prompt,
 Chinese names in the Chinese prompt.
 """
 
+import re
 from dataclasses import dataclass
 
 
@@ -72,6 +73,12 @@ _ALIASES = {
     "pob": "pt",
 }
 
+# Three-letter code per language, as Stremio and OpenSubtitles label subtitles.
+ISO639_2: dict[str, str] = {"zh-Hant": "zht", "pt": "por", "yue": "yue"}
+for _alias, _code in _ALIASES.items():
+    if len(_alias) == 3:
+        ISO639_2.setdefault(_code, _alias)
+
 _CHINESE = {"zh", "zh-Hant", "yue"}
 
 SAMPLING = {
@@ -80,6 +87,10 @@ SAMPLING = {
     "top_k": 20,
     "repeat_penalty": 1.05,
 }
+
+
+DELIMITER = "|||"
+_DELIMITER_SPLIT = re.compile(r"\s*\|\|\|\s*")
 
 
 def resolve_language(code: str) -> Language | None:
@@ -94,7 +105,7 @@ def build_prompt(text: str, target: Language, source: Language | None = None) ->
 
     The Chinese prompt is used when Chinese is the source or target language.
     """
-    if target.code in _CHINESE or (source is not None and source.code in _CHINESE):
+    if _use_chinese(target, source):
         return (
             f"将以下文本翻译为{target.name_zh}，"
             f"注意只需要输出翻译后的结果，不要额外解释：\n\n{text}"
@@ -102,4 +113,52 @@ def build_prompt(text: str, target: Language, source: Language | None = None) ->
     return (
         f"Translate the following text into {target.name}. Note that you should "
         f"only output the translated result without any additional explanation:\n\n{text}"
+    )
+
+
+def _use_chinese(target: Language, source: Language | None) -> bool:
+    return target.code in _CHINESE or (source is not None and source.code in _CHINESE)
+
+
+def build_batch_prompt(texts: list[str], target: Language, source: Language | None = None) -> str:
+    """"Delimiters" prompt from the model card: several consecutive segments in one request,
+    separated by DELIMITER, so each is translated with its neighbours in view."""
+    body = f"\n{DELIMITER}\n".join(texts)
+    if _use_chinese(target, source):
+        return (
+            f"请将以下文本准确翻译为{target.name_zh}。\n"
+            "你必须在译文中保留等量的分隔符，绝对不可遗漏、转义或翻译该符号，并注意分隔符的位置。"
+            f"\n\n{body}"
+        )
+    return (
+        f"Please accurately translate the following text into {target.name}.\n"
+        "You must retain the exact same number of delimiters in the translation. Strictly do not "
+        "omit, escape, or translate these symbols, and pay close attention to their placement."
+        f"\n\n{body}"
+    )
+
+
+def split_batch(output: str, count: int) -> list[str] | None:
+    """The segments of a batch translation, or None if the model did not keep the delimiters."""
+    parts = [p.strip() for p in _DELIMITER_SPLIT.split(output.strip())]
+    if len(parts) != count or not all(parts):
+        return None
+    return parts
+
+
+def build_context_prompt(
+    text: str, background: list[str], target: Language, source: Language | None = None
+) -> str:
+    """"Background information" prompt from the model card: one segment, with the
+    surrounding segments given as context only."""
+    context = "\n".join(background)
+    if _use_chinese(target, source):
+        return (
+            f"【背景信息】\n{context}\n\n"
+            f"请结合背景信息将以下文本翻译为{target.name_zh}。\n\n【待翻译文本】\n{text}"
+        )
+    return (
+        f"[Background Information]\n{context}\n\n"
+        f"Please translate the following text into {target.name}, taking the provided "
+        f"background information into consideration.\n\n[Source Text]\n{text}"
     )

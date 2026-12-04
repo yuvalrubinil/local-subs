@@ -1,4 +1,5 @@
 from collections import OrderedDict
+from typing import Any
 
 
 class LRUCache:
@@ -6,15 +7,15 @@ class LRUCache:
 
     def __init__(self, max_size: int) -> None:
         self.max_size = max_size
-        self._data: OrderedDict[tuple, str] = OrderedDict()
+        self._data: OrderedDict[tuple, Any] = OrderedDict()
 
-    def get(self, key: tuple) -> str | None:
+    def get(self, key: tuple) -> Any:
         value = self._data.get(key)
         if value is not None:
             self._data.move_to_end(key)
         return value
 
-    def set(self, key: tuple, value: str) -> None:
+    def set(self, key: tuple, value: Any) -> None:
         if self.max_size <= 0:
             return
         self._data[key] = value

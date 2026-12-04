@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     max_segment_chars: int = 2000
     max_total_chars: int = 100_000
 
+    # With "context": segments translated together in one request, and their total length.
+    context_lines: int = 8
+    context_chars: int = 1500
+    # Segments before / after a line given as background when it is translated alone.
+    context_before: int = 3
+    context_after: int = 2
+
     # Number of translated segments kept in memory.
     cache_size: int = 20_000
 

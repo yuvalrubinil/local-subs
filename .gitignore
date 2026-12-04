@@ -13,3 +13,4 @@ dist/
 
 # Model files (downloaded at runtime into a Docker volume)
 *.gguf
+addon-data/

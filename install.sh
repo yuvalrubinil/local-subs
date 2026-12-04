@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-command installer: detects the GPU, picks the matching llama.cpp build and
-# settings, writes them to .env, then starts the stack with Docker Compose.
+# settings, writes them to .env, then starts the model server, the API and the
+# Stremio addon with Docker Compose.
 #
 #   ./install.sh                  detect and install
 #   ./install.sh --dry-run        only show what would be chosen
@@ -180,11 +181,20 @@ while :; do
 done
 kill $logs_pid 2>/dev/null || true
 
-info "Model loaded. Starting the API..."
-docker compose up -d --build api
+info "Model loaded. Starting the API and the Stremio addon..."
+docker compose up -d --build api addon
 
-port="$(grep -E '^API_PORT=' .env | tail -n1 | cut -d= -f2)"; port="${port:-8080}"
+env_value() { { grep -E "^$1=" .env || true; } | tail -n1 | cut -d= -f2; }
+port="$(env_value API_PORT)"; port="${port:-8080}"
+addon_port="$(env_value ADDON_PORT)"; addon_port="${addon_port:-7000}"
 ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
 info "Done. The translation API is at http://${ip:-localhost}:${port}"
 echo "    Try: curl -X POST http://${ip:-localhost}:${port}/translate -H 'Content-Type: application/json' \\"
 echo "              -d '{\"text\": \"Hello, how are you?\", \"target_lang\": \"he\"}'"
+echo
+if [ "$(env_value ADDON_TLS)" = off ]; then
+    info "Stremio addon (plain HTTP, Stremio on this machine only): http://127.0.0.1:${addon_port}/configure"
+elif [ -n "$ip" ]; then
+    info "Stremio addon: open this on any device on your network to install it:"
+    echo "    https://${ip//./-}.local-ip.sh:${addon_port}/configure"
+fi
