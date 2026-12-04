@@ -239,3 +239,14 @@ def test_configure_page_shows_saved_settings(tmp_path):
         page = client.get(f"/{segment}/configure").text
     assert '<option value="fr" selected>French</option>' in page
     assert "</script>\", " not in page and "x.test/\\u003c/script\\u003e" in page
+
+
+def test_logo(tmp_path):
+    with make_client(tmp_path) as client:
+        logo = client.get("/logo.png")
+        he = client.get("/he/manifest.json").json()
+        page = client.get("/configure").text
+    assert logo.status_code == 200 and logo.headers["content-type"] == "image/png"
+    assert logo.content.startswith(b"\x89PNG")
+    assert he["logo"] == "http://testserver/logo.png"
+    assert 'href="/logo.png"' in page

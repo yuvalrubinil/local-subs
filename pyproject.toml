@@ -2,7 +2,7 @@
 name = "local-subs"
 version = "0.1.0"
 description = "Local translation API backed by Hy-MT2 7B running in llama.cpp, with a Stremio subtitles addon"
-readme = "docs/README.md"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

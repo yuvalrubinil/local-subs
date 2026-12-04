@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from contextlib import asynccontextmanager
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -21,11 +22,12 @@ from .translator import Api, Source, Translator, safe_id
 log = logging.getLogger("addon")
 
 VERSION = "0.1.0"
+LOGO = Path(__file__).parent / "static" / "logo.png"
 SRT_HEADERS = {"Cache-Control": "no-store"}
 _CD_PART = re.compile(r"(?<![a-z])cd\s*[12](?!\d)", re.IGNORECASE)
 
 
-def manifest(config: InstallConfig | None) -> dict:
+def manifest(config: InstallConfig | None, base_url: str) -> dict:
     target = config.lang if config else None
     description = ("Translates subtitles from OpenSubtitles with the translation model "
                    "running on your home server.")
@@ -40,6 +42,7 @@ def manifest(config: InstallConfig | None) -> dict:
         "types": ["movie", "series"],
         "idPrefixes": ["tt"],
         "catalogs": [],
+        "logo": f"{base_url}/logo.png",
         "behaviorHints": {"configurable": True, "configurationRequired": target is None},
     }
 
@@ -93,9 +96,16 @@ def create_app(
     async def health():
         return {"status": "ok"}
 
+    def base_url(request: Request) -> str:
+        return f"{request.url.scheme}://{request.url.netloc}"
+
+    @app.get("/logo.png", include_in_schema=False)
+    async def logo():
+        return FileResponse(LOGO, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
     @app.get("/manifest.json")
-    async def base_manifest():
-        return manifest(None)
+    async def base_manifest(request: Request):
+        return manifest(None, base_url(request))
 
     @app.get("/configure", response_class=HTMLResponse)
     @app.get("/{config}/configure", response_class=HTMLResponse)
@@ -116,8 +126,8 @@ def create_app(
         return await check_api(request.app.state.translator.api, target)
 
     @app.get("/{config}/manifest.json")
-    async def config_manifest(config: str):
-        return manifest(config_or_404(config))
+    async def config_manifest(request: Request, config: str):
+        return manifest(config_or_404(config), base_url(request))
 
     @app.get("/{config}/subtitles/{type}/{video_id}.json")
     @app.get("/{config}/subtitles/{type}/{video_id}/{extra}.json")
@@ -232,22 +242,49 @@ CONFIGURE_HTML = r"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Local Subs: Stremio addon</title>
+<link rel="icon" type="image/png" href="/logo.png">
 <style>
-  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-  body { max-width: 34rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
-  select, button, input { font: inherit; padding: .5rem; width: 100%; box-sizing: border-box; margin: .25rem 0 1rem; }
+  :root {
+    color-scheme: dark;
+    --bg: #0b1120; --card: #111a2e; --field: #0f172a; --border: #263450;
+    --text: #e2e8f0; --muted: #94a3b8; --teal: #5eead4; --amber: #fbbf24;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text); line-height: 1.5;
+    background: radial-gradient(ellipse at top, #1e293b 0%, var(--bg) 60%) fixed;
+  }
+  main {
+    max-width: 34rem; margin: 3rem auto; padding: 2rem; background: var(--card);
+    border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 20px 50px #0008;
+  }
+  h1 { display: flex; align-items: center; gap: .75rem; margin: 0 0 .5rem; }
+  label, summary { font-weight: 600; }
+  select, button, input {
+    font: inherit; padding: .6rem .75rem; width: 100%; box-sizing: border-box; margin: .35rem 0 1rem;
+    color: var(--text); background: var(--field); border: 1px solid var(--border); border-radius: 10px;
+  }
+  select:focus, input:focus { outline: 2px solid var(--teal); outline-offset: 1px; border-color: transparent; }
+  input::placeholder { color: #64748b; }
   button { cursor: pointer; font-weight: 600; }
+  button:hover { border-color: var(--teal); }
+  #install { background: linear-gradient(#fcd34d, #f59e0b); color: #1c1917; border: 0; font-size: 1.05rem; }
+  #install:hover { filter: brightness(1.08); }
+  #url { color: var(--teal); }
   .row { display: flex; gap: .5rem; align-items: start; }
   .row input { flex: 1; }
   .row button { width: auto; white-space: nowrap; }
-  .hint { opacity: .75; font-size: .9rem; }
+  .hint { color: var(--muted); font-size: .9rem; }
+  code { color: var(--teal); }
   #status { margin: -.5rem 0 1rem; font-size: .9rem; min-height: 1.4em; }
-  #status.ok { color: #2e7d32; } #status.bad { color: #c62828; }
+  #status.ok { color: #4ade80; } #status.bad { color: #f87171; }
   details { margin-bottom: 1rem; }
+  summary { cursor: pointer; }
 </style>
 </head>
 <body>
-<h1>Local Subs</h1>
+<main>
+<h1><img src="/logo.png" alt="" width="48" height="48"> Local Subs</h1>
 <p>Translates subtitles from OpenSubtitles into your language with the translation model
 running on your home server.</p>
 
@@ -275,6 +312,7 @@ usual setup. Fill it in only if the API runs on another computer: enter the addr
 <p class="hint">After installing, start a movie or an episode and pick the subtitle in your
 language. The first time, translation takes a few minutes; lines that are not translated yet
 show in the original language. Select the subtitle again later to load the finished translation.</p>
+</main>
 <script>
   const initial = {{initial}};
   const $ = (id) => document.getElementById(id);
