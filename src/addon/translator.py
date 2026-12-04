@@ -31,11 +31,20 @@ class Source:
     lang: Language
 
 
+@dataclass(frozen=True)
+class Api:
+    """Where a job's translations are sent."""
+
+    url: str
+    key: str = ""
+
+
 @dataclass
 class Job:
     key: str
     target: Language
     sources: list[Source]
+    api: Api
     cues: list[srt.Cue] = field(default_factory=list)
     translated: list[list[str] | None] = field(default_factory=list)
     done: asyncio.Event = field(default_factory=asyncio.Event)
@@ -82,18 +91,24 @@ class Translator:
         path = self.path(target, source_id)
         return path if path.is_file() else None
 
-    def start(self, target: Language, sources: list[Source]) -> str:
+    def start(self, target: Language, sources: list[Source], api: Api) -> str:
         """Start translating the first usable source in the background. Returns the job key,
         which is the first source's id."""
         key = sources[0].id
         job_id = f"{target.code}/{key}"
         if self.cached(target, key) is None and job_id not in self.jobs:
-            job = Job(key, target, sources)
+            job = Job(key, target, sources, api)
             self.jobs[job_id] = job
             task = asyncio.create_task(self._run(job_id, job))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
         return key
+
+    async def close(self) -> None:
+        """Stop running translations; finished files are already on disk."""
+        for task in list(self._tasks):
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
 
     def job(self, target: Language, key: str) -> Job | None:
         return self.jobs.get(f"{target.code}/{key}")
@@ -145,17 +160,17 @@ class Translator:
         size = max(1, self.settings.chunk_size)
         for start in range(0, len(todo), size):
             chunk = todo[start : start + size]
-            results = await self._call_api([texts[i] for i in chunk], source.lang, job.target)
+            results = await self._call_api(job.api, [texts[i] for i in chunk], source.lang, job.target)
             for i, result in zip(chunk, results):
                 job.translated[i] = srt.translated_lines(job.cues[i], result, job.target.code)
 
-    async def _call_api(self, texts: list[str], source: Language, target: Language) -> list[str]:
+    async def _call_api(self, api: Api, texts: list[str], source: Language, target: Language) -> list[str]:
         body = {"texts": texts, "target_lang": target.code, "source_lang": source.code, "context": True}
-        headers = {"X-API-Key": self.settings.api_key} if self.settings.api_key else {}
+        headers = {"X-API-Key": api.key} if api.key else {}
         delay = 5.0
         for attempt in range(6):
             try:
-                resp = await self.api.post("/translate", json=body, headers=headers)
+                resp = await self.api.post(f"{api.url}/translate", json=body, headers=headers)
             except httpx.TransportError as exc:
                 error = f"translation API unreachable: {exc}"
             else:

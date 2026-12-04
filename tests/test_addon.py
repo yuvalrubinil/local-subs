@@ -6,7 +6,7 @@ import pytest
 import respx
 from fastapi.testclient import TestClient
 
-from addon import srt
+from addon import install_config, srt
 from addon.config import AddonSettings
 from addon.main import create_app
 from api.prompts import resolve_language
@@ -33,7 +33,7 @@ def sub(id: str, lang: str = "eng", m: str = "i") -> dict:
 def make_client(tmp_path, **overrides) -> TestClient:
     options = dict(api_url=API, opensubs_url=OPENSUBS, data_dir=tmp_path, tls="off", sub_wait_s=5)
     settings = AddonSettings(_env_file=None, **(options | overrides))
-    return TestClient(create_app(settings, httpx.AsyncClient(base_url=API), httpx.AsyncClient()))
+    return TestClient(create_app(settings, httpx.AsyncClient(), httpx.AsyncClient()))
 
 
 def fake_api(mock: respx.MockRouter):
@@ -147,3 +147,95 @@ def test_srt_helpers():
     assert len(long) == 2 and all(len(l) <= 42 for l in long)
     assert srt.decode("café".encode("cp1252")) == "café"
     assert resolve_language("pob").code == "pt"
+
+
+REMOTE = "http://r-server:8080"
+
+
+def test_install_config_round_trip():
+    he = resolve_language("he")
+    plain = install_config.InstallConfig(he)
+    assert install_config.encode(plain) == "he"
+    assert install_config.parse("heb") == plain
+    full = install_config.InstallConfig(he, REMOTE, "secret")
+    segment = install_config.encode(full)
+    assert "/" not in segment and "=" not in segment
+    assert install_config.parse(segment) == full
+    # A trailing slash is dropped.
+    assert install_config.parse(install_config.encode(install_config.InstallConfig(he, REMOTE + "/"))).api_url == REMOTE
+    for bad in ("xx", "!!!", install_config.encode(install_config.InstallConfig(he, "file:///etc/passwd")),
+                install_config.encode(install_config.InstallConfig(he, "r-server:8080"))):
+        assert install_config.parse(bad) is None
+
+
+@respx.mock
+def test_custom_api_address_is_used_for_translation(tmp_path):
+    respx.get(f"{OPENSUBS}/subtitles/movie/tt5.json").mock(
+        return_value=httpx.Response(200, json=opensubs_listing(sub("888")))
+    )
+    respx.get("https://files.test/888").mock(return_value=httpx.Response(200, content=SOURCE_SRT.encode()))
+    default_api = fake_api(respx)
+    remote = respx.post(f"{REMOTE}/translate").mock(
+        side_effect=lambda request: httpx.Response(
+            200, json={"translations": [f"R[{t}]" for t in json.loads(request.content)["texts"]]}
+        )
+    )
+    segment = install_config.encode(install_config.InstallConfig(resolve_language("he"), REMOTE, "k1"))
+    with make_client(tmp_path, api_key="server-default-key") as client:
+        manifest = client.get(f"/{segment}/manifest.json").json()
+        [entry] = client.get(f"/{segment}/subtitles/movie/tt5.json").json()["subtitles"]
+        assert entry["url"] == f"http://testserver/{segment}/sub/888.srt"
+        text = wait_for_file(client, f"/{segment}/sub/888.srt")
+    assert manifest["name"] == "Local Subs (Hebrew)" and "r-server:8080" in manifest["description"]
+    assert "k1" not in json.dumps(manifest)
+    assert not default_api.called and remote.called
+    assert remote.calls[0].request.headers["X-API-Key"] == "k1"
+    assert "R[Hello there.]" in text
+
+
+@respx.mock
+def test_default_key_is_not_sent_to_a_typed_in_address(tmp_path):
+    respx.get(f"{OPENSUBS}/subtitles/movie/tt6.json").mock(
+        return_value=httpx.Response(200, json=opensubs_listing(sub("999")))
+    )
+    respx.get("https://files.test/999").mock(return_value=httpx.Response(200, content=SOURCE_SRT.encode()))
+    remote = respx.post(f"{REMOTE}/translate").mock(
+        return_value=httpx.Response(200, json={"translations": ["x", "y", "z"]})
+    )
+    segment = install_config.encode(install_config.InstallConfig(resolve_language("he"), REMOTE))
+    with make_client(tmp_path, api_key="server-default-key", chunk_size=3) as client:
+        client.get(f"/{segment}/subtitles/movie/tt6.json")
+        wait_for_file(client, f"/{segment}/sub/999.srt")
+    assert "X-API-Key" not in remote.calls[0].request.headers
+
+
+@respx.mock
+def test_check_api(tmp_path):
+    respx.get(f"{REMOTE}/health").mock(return_value=httpx.Response(200, json={"status": "ok", "model": "Hy-MT2"}))
+    respx.get(f"{REMOTE}/languages").mock(
+        side_effect=lambda r: httpx.Response(200 if r.headers.get("X-API-Key") == "good" else 401, json={})
+    )
+    respx.get(f"{API}/health").mock(return_value=httpx.Response(503))
+    respx.get(f"{API}/languages").mock(return_value=httpx.Response(200, json={}))
+    respx.get("http://down.test:8080/health").mock(side_effect=httpx.ConnectError("refused"))
+    with make_client(tmp_path) as client:
+        ok = client.get("/check", params={"api": REMOTE + "/", "key": "good"}).json()
+        bad_key = client.get("/check", params={"api": REMOTE, "key": "nope"}).json()
+        default = client.get("/check").json()
+        down = client.get("/check", params={"api": "http://down.test:8080"}).json()
+        invalid = client.get("/check", params={"api": "r-server"}).json()
+    assert ok == {"ok": True, "message": "Connected: Hy-MT2 is ready."}
+    assert bad_key["ok"] is False and "API key" in bad_key["message"]
+    assert default["ok"] is True and "loading" in default["message"]
+    assert down["ok"] is False and "Can't reach http://down.test:8080" in down["message"]
+    assert invalid["ok"] is False
+
+
+def test_configure_page_shows_saved_settings(tmp_path):
+    segment = install_config.encode(
+        install_config.InstallConfig(resolve_language("fr"), "http://x.test/</script>", "k")
+    )
+    with make_client(tmp_path) as client:
+        page = client.get(f"/{segment}/configure").text
+    assert '<option value="fr" selected>French</option>' in page
+    assert "</script>\", " not in page and "x.test/\\u003c/script\\u003e" in page

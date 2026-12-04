@@ -198,3 +198,8 @@ elif [ -n "$ip" ]; then
     info "Stremio addon: open this on any device on your network to install it:"
     echo "    https://${ip//./-}.local-ip.sh:${addon_port}/configure"
 fi
+ts_ip="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
+if [ -n "$ts_ip" ] && [ "$(env_value ADDON_TLS)" != off ]; then
+    info "Away from home, on a device connected to your Tailscale network:"
+    echo "    https://${ts_ip//./-}.local-ip.sh:${addon_port}/configure"
+fi

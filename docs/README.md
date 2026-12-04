@@ -87,6 +87,14 @@ The addon adds a translated subtitle to every movie and episode in Stremio. It t
 2. Choose your language and press **Install in Stremio**. Or copy the address shown below the button and paste it into the search box on Stremio's **Addons** page.
 3. Install it once per Stremio account: Stremio syncs addons to all your devices, including TVs and phones.
 
+The configure page also has a **Translation API address** field. Leave it empty when the addon runs on the same server as the API, which is what `install.sh` sets up. To have the addon use the API on another machine, enter its address, for example `http://r-server:8080`, and press **Test connection**. The addon sends the translations there, so the address must be reachable from the addon's server, not from your device. If that API has an `API_KEY`, open **API key** and enter it. The address and key are saved in the addon's install link.
+
+### Away from home, with Tailscale
+
+If the server is on your [Tailscale](https://tailscale.com) network, `install.sh` also prints a second link with the server's Tailscale address, for example `https://100-88-133-46.local-ip.sh:7000/configure`. Install the addon from that link instead, and it works wherever you are, as long as Tailscale is on for that device. The addon and the API stay on the server; only Stremio reaches them over Tailscale.
+
+You can find the server's Tailscale address with `tailscale ip -4` on the server.
+
 ### Watching
 
 - Start a movie or an episode, open the subtitles menu and pick the track in your language. It is labelled with the language; the subtitles from other addons appear next to it.
@@ -99,6 +107,7 @@ Stremio installs addons only over HTTPS, except at `127.0.0.1`. A plain `http://
 
 - Your devices need internet access to look up the name; the subtitles themselves go only between your devices and your server.
 - The certificate's key is public, so the connection is not private from others on the same network. That's fine at home; don't expose the addon to the internet this way.
+- The addon connects to whatever API address is entered on its configure page. Keep it on your home network or tailnet, not open to the internet.
 - If you only use Stremio on the server itself, you can set `ADDON_TLS=off` and install `http://127.0.0.1:7000/he/manifest.json` instead.
 
 ## Configuration
