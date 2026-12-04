@@ -192,14 +192,26 @@ info "Done. The translation API is at http://${ip:-localhost}:${port}"
 echo "    Try: curl -X POST http://${ip:-localhost}:${port}/translate -H 'Content-Type: application/json' \\"
 echo "              -d '{\"text\": \"Hello, how are you?\", \"target_lang\": \"he\"}'"
 echo
+info "Stremio addon: open the link that fits where Stremio runs, to install it:"
 if [ "$(env_value ADDON_TLS)" = off ]; then
-    info "Stremio addon (plain HTTP, Stremio on this machine only): http://127.0.0.1:${addon_port}/configure"
-elif [ -n "$ip" ]; then
-    info "Stremio addon: open this on any device on your network to install it:"
-    echo "    https://${ip//./-}.local-ip.sh:${addon_port}/configure"
-fi
-ts_ip="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
-if [ -n "$ts_ip" ] && [ "$(env_value ADDON_TLS)" != off ]; then
-    info "Away from home, on a device connected to your Tailscale network:"
-    echo "    https://${ts_ip//./-}.local-ip.sh:${addon_port}/configure"
+    echo "    On this computer:                     http://127.0.0.1:${addon_port}/configure"
+else
+    printf '    %-38s https://127-0-0-1.local-ip.sh:%s/configure\n' "On this computer:" "$addon_port"
+    # One link per network this computer is on; VPNs (Tailscale, ZeroTier, WireGuard, ...) work from anywhere.
+    networks="$(ip -4 -o addr show scope global 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $2, $4}' || true)"
+    [ -n "$networks" ] || networks="lan ${ip}"
+    while read -r ifname addr; do
+        [ -n "$addr" ] || continue
+        case "$ifname" in
+            docker*|br-*|veth*|virbr*|lxc*|cni*|flannel*|cali*|podman*) continue ;;
+            tailscale*) label="Anywhere, over Tailscale:" ;;
+            zt*)        label="Anywhere, over ZeroTier:" ;;
+            wt*)        label="Anywhere, over NetBird:" ;;
+            wg*)        label="Anywhere, over WireGuard ($ifname):" ;;
+            nebula*)    label="Anywhere, over Nebula:" ;;
+            tun*|tap*)  label="Over the VPN on $ifname:" ;;
+            *)          label="On other devices at home ($ifname):" ;;
+        esac
+        printf '    %-38s https://%s.local-ip.sh:%s/configure\n' "$label" "${addr//./-}" "$addon_port"
+    done <<< "$networks"
 fi

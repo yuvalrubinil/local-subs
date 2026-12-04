@@ -2,6 +2,8 @@
 
 A small HTTP API that translates text with **Hy-MT2 7B (Q4_K_M)** running locally on your GPU via llama.cpp. It is meant for a home server and is called by devices on the same network. It comes with a **Stremio addon** that translates subtitles into your language while you watch.
 
+**New here? Follow the step-by-step [install guide](INSTALL.md).** This README is the reference.
+
 ## Requirements
 
 - Linux with Docker and Docker Compose v2
@@ -15,9 +17,11 @@ A small HTTP API that translates text with **Hy-MT2 7B (Q4_K_M)** running locall
 ## Install (one command)
 
 ```bash
-git clone <this repo> local-subs && cd local-subs
-./install.sh
+git clone https://github.com/yuvalrubinil/local_subs.git local-subs && cd local-subs
+./setup.sh
 ```
+
+`setup.sh` asks which setup you want: one computer, a home server, or a home server used from anywhere through a VPN. It installs what's missing for that setup (Docker, the NVIDIA driver and container toolkit, the Stremio app), then runs `install.sh`. It doesn't install a VPN: connect the server to the VPN you use, and it finds it. If Docker and the GPU driver are already set up, you can run `./install.sh` directly.
 
 `install.sh` detects the hardware and sets the installation up for it:
 
@@ -82,18 +86,21 @@ The addon adds a translated subtitle to every movie and episode in Stremio. It t
 
 ### Install it
 
-1. On any device on your network, open the link that `install.sh` printed at the end:
-   `https://<server-ip-with-dashes>.local-ip.sh:7000/configure`, for example `https://192-168-1-10.local-ip.sh:7000/configure` for a server at `192.168.1.10`.
-2. Choose your language and press **Install in Stremio**. Or copy the address shown below the button and paste it into the search box on Stremio's **Addons** page.
+1. On the device where you use Stremio, open one of the links that `install.sh` printed at the end:
+   - on the server itself: `https://127-0-0-1.local-ip.sh:7000/configure`
+   - on other devices at home: `https://<server-ip-with-dashes>.local-ip.sh:7000/configure`, for example `https://192-168-1-10.local-ip.sh:7000/configure` for a server at `192.168.1.10`
+2. Choose your language and press **Install in Stremio** (Stremio app). In Stremio Web, or on a TV, copy the address shown below the button and paste it into the search box on Stremio's **Addons** page.
 3. Install it once per Stremio account: Stremio syncs addons to all your devices, including TVs and phones.
 
-The configure page also has a **Translation API address** field. Leave it empty when the addon runs on the same server as the API, which is what `install.sh` sets up. To have the addon use the API on another machine, enter its address, for example `http://r-server:8080`, and press **Test connection**. The addon sends the translations there, so the address must be reachable from the addon's server, not from your device. If that API has an `API_KEY`, open **API key** and enter it. The address and key are saved in the addon's install link.
+The configure page also has a **Translation API address** field. Leave it empty when the addon runs on the same computer as the API, which is what `install.sh` sets up. To have the addon use the API on another computer, enter its address, for example `http://192.168.1.10:8080`, and press **Test connection**. The addon sends the translations there, so the address must be reachable from the addon's server, not from your device. If that API has an `API_KEY`, open **API key** and enter it. The address and key are saved in the addon's install link.
 
-### Away from home, with Tailscale
+### Away from home, through a VPN
 
-If the server is on your [Tailscale](https://tailscale.com) network, `install.sh` also prints a second link with the server's Tailscale address, for example `https://100-88-133-46.local-ip.sh:7000/configure`. Install the addon from that link instead, and it works wherever you are, as long as Tailscale is on for that device. The addon and the API stay on the server; only Stremio reaches them over Tailscale.
+Any VPN that gives the server an address your devices can reach works: [Tailscale](https://tailscale.com), ZeroTier, WireGuard, NetBird, Headscale, and others. `install.sh` prints a link for every network the server is on, VPNs included. With Tailscale, for example, the link is `https://100-64-0-5.local-ip.sh:7000/configure`.
 
-You can find the server's Tailscale address with `tailscale ip -4` on the server.
+Install the addon from the VPN link, and it works wherever you are, as long as the device is connected to the VPN. The addon and the API stay on the server; only Stremio reaches them through the VPN.
+
+To find the server's address on the VPN, run `ip -4 -brief addr` on the server (with Tailscale: `tailscale ip -4`).
 
 ### Watching
 

@@ -109,7 +109,7 @@ def create_app(
         if api.strip():
             url = install_config.clean_api_url(api)
             if url is None:
-                return {"ok": False, "message": "Enter an address like http://r-server:8080"}
+                return {"ok": False, "message": "Enter an address like http://192.168.1.10:8080"}
             target = Api(url, key)
         else:
             target = api_for(InstallConfig(LANGUAGES["he"], None, key or None))
@@ -173,7 +173,7 @@ async def check_api(client: httpx.AsyncClient, api: Api) -> dict:
         languages = await client.get(f"{api.url}/languages", headers=headers, timeout=10)
     except httpx.HTTPError as exc:
         return {"ok": False, "message": f"Can't reach {api.url}: {exc or type(exc).__name__}. "
-                                        "Check the address, and that Tailscale or your network is connected."}
+                                        "Check the address, and that your network or VPN is connected."}
     if languages.status_code == 401:
         return {"ok": False, "message": "The API needs an API key, or the key is wrong."}
     if languages.status_code != 200 or health.status_code not in (200, 503):
@@ -260,9 +260,9 @@ running on your home server.</p>
   <button id="test" type="button">Test connection</button>
 </div>
 <div id="status"></div>
-<p class="hint">Leave it empty when the addon runs on the same server as the API. To use another
-server, enter its address, for example <code>http://r-server:8080</code> or
-<code>http://192.168.1.10:8080</code> over Tailscale. The addon connects to it, not your device.</p>
+<p class="hint">Leave it empty when the addon and the API run on the same computer, which is the
+usual setup. Fill it in only if the API runs on another computer: enter the address at which
+<em>the addon's computer</em> reaches it, for example <code>http://192.168.1.10:8080</code>.</p>
 
 <details>
 <summary>API key (only if the API has one)</summary>

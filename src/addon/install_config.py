@@ -1,7 +1,7 @@
 """The settings of one Stremio install, carried in the first segment of the addon's URLs.
 
 The segment is either a bare language code (`he`) or base64url-encoded JSON:
-{"lang": "he", "api": "http://r-server:8080", "key": "..."}
+{"lang": "he", "api": "http://192.168.1.10:8080", "key": "..."}
 """
 
 import base64

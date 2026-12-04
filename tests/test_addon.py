@@ -149,7 +149,7 @@ def test_srt_helpers():
     assert resolve_language("pob").code == "pt"
 
 
-REMOTE = "http://r-server:8080"
+REMOTE = "http://gpu-box:8080"
 
 
 def test_install_config_round_trip():
@@ -164,7 +164,7 @@ def test_install_config_round_trip():
     # A trailing slash is dropped.
     assert install_config.parse(install_config.encode(install_config.InstallConfig(he, REMOTE + "/"))).api_url == REMOTE
     for bad in ("xx", "!!!", install_config.encode(install_config.InstallConfig(he, "file:///etc/passwd")),
-                install_config.encode(install_config.InstallConfig(he, "r-server:8080"))):
+                install_config.encode(install_config.InstallConfig(he, "gpu-box:8080"))):
         assert install_config.parse(bad) is None
 
 
@@ -186,7 +186,7 @@ def test_custom_api_address_is_used_for_translation(tmp_path):
         [entry] = client.get(f"/{segment}/subtitles/movie/tt5.json").json()["subtitles"]
         assert entry["url"] == f"http://testserver/{segment}/sub/888.srt"
         text = wait_for_file(client, f"/{segment}/sub/888.srt")
-    assert manifest["name"] == "Local Subs (Hebrew)" and "r-server:8080" in manifest["description"]
+    assert manifest["name"] == "Local Subs (Hebrew)" and "gpu-box:8080" in manifest["description"]
     assert "k1" not in json.dumps(manifest)
     assert not default_api.called and remote.called
     assert remote.calls[0].request.headers["X-API-Key"] == "k1"
@@ -223,7 +223,7 @@ def test_check_api(tmp_path):
         bad_key = client.get("/check", params={"api": REMOTE, "key": "nope"}).json()
         default = client.get("/check").json()
         down = client.get("/check", params={"api": "http://down.test:8080"}).json()
-        invalid = client.get("/check", params={"api": "r-server"}).json()
+        invalid = client.get("/check", params={"api": "gpu-box"}).json()
     assert ok == {"ok": True, "message": "Connected: Hy-MT2 is ready."}
     assert bad_key["ok"] is False and "API key" in bad_key["message"]
     assert default["ok"] is True and "loading" in default["message"]
