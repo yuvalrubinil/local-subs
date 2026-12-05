@@ -30,7 +30,7 @@
 
 ---
 
-Can't find subtitles in your language? local-subs makes them, at home. It takes the best English subtitle (or, if there's none, one in another language) for whatever you play in [Stremio](https://www.stremio.com) and translates it on your own graphics card with [Hy-MT2](https://huggingface.co/tencent/Hy-MT2-7B-GGUF), a translation model. Nothing is sent to an online translation service, and there are no API keys, accounts or per-use costs.
+Can't find subtitles in your language? local-subs makes them, at home. It takes the subtitles that exist for whatever you play in [Stremio](https://www.stremio.com) and translates it on your own graphics card with [Hy-MT2](https://huggingface.co/tencent/Hy-MT2-7B-GGUF), a translation model, with one track for each language it found (*English → Hebrew*, *Spanish → Hebrew*, …). Nothing is sent to an online translation service, and there are no API keys, accounts or per-use costs.
 
 - 🎬 **A translated track for every movie and episode**, on TV, phone, desktop or Stremio Web.
 - 🧠 **Translates with context**, so gender, plurals and pronouns come out right.
@@ -128,7 +128,7 @@ Run these on the GPU computer, in the `local-subs` folder:
              │ has it translated 8 lines at a time, serves the result
 ```
 
-All three run in Docker on the GPU computer: the addon on port `7000` (HTTPS), the API on `8080`, and the model server internally. When you press play, the addon picks the best English subtitle, preferring one that matches your video file, and starts translating right away. If there's no English one, it uses the language with the most subtitles, and the track in Stremio is labeled with it, for example *Spanish → Hebrew*. The finished file is saved for next time.
+All three run in Docker on the GPU computer: the addon on port `7000` (HTTPS), the API on `8080`, and the model server internally. When you press play, the addon picks the best English subtitle, preferring one that matches your video file, and starts translating right away. It also lists a track for every other language OpenSubtitles has, labeled with it, for example *Spanish → Hebrew*; those start translating when you select them. The finished file is saved for next time.
 
 <details>
 <summary><b>Why the <code>local-ip.sh</code> address?</b></summary>
@@ -176,7 +176,7 @@ Edit `.env` in the `local-subs` folder, then run `docker compose up -d`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `ADDON_SOURCE_LANGS` | `eng` | Subtitle languages to translate from, in order of preference, e.g. `eng,spa` |
-| `ADDON_SOURCE_FALLBACK` | `true` | If none of those is on OpenSubtitles, translate from another language. The track is labeled with it, e.g. *Spanish → Hebrew* |
+| `ADDON_SOURCE_FALLBACK` | `true` | Also offer a track from every other language OpenSubtitles has, each labeled with its source, e.g. *Spanish → Hebrew* |
 | `ADDON_PORT` / `API_PORT` | `7000` / `8080` | Ports of the addon and the API |
 | `API_KEY` | *(empty)* | If set, API requests must send it in an `X-API-Key` header |
 | `ADDON_TLS` | `local-ip` | `off`: plain HTTP, for Stremio on the GPU computer only |

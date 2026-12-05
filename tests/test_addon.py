@@ -78,8 +78,9 @@ def test_subtitles_translates_whole_file(tmp_path):
     with make_client(tmp_path, chunk_size=2) as client:
         r = client.get("/he/subtitles/series/tt0903747:1:2/videoHash=abc&filename=Some%20File.mkv.json")
         assert r.status_code == 200 and lookup.called
-        [entry] = r.json()["subtitles"]
-        # The hash-matched English file is preferred; French and Hebrew sources are skipped.
+        entry, french = r.json()["subtitles"]
+        assert french["label"] == "French → Hebrew"
+        # The hash-matched English file is preferred; Hebrew sources are skipped.
         assert entry["lang"] == "heb" and entry["id"] == "localsubs-he-333"
         assert entry["label"] == "English → Hebrew"
         assert entry["url"] == "http://testserver/he/sub/333.srt"
@@ -114,28 +115,37 @@ def test_finished_file_is_served_from_disk(tmp_path):
 
 
 @respx.mock
-def test_falls_back_to_the_most_common_other_language(tmp_path):
+def test_one_track_per_source_language(tmp_path):
     respx.get(f"{OPENSUBS}/subtitles/movie/tt5.json").mock(return_value=httpx.Response(200, json=opensubs_listing(
-        sub("1", "fre"), sub("2", "spa"), sub("3", "spa", m="h"), sub("4", "heb"), sub("5", "xyz"),
+        sub("1", "fre"), sub("2", "spa"), sub("3", "spa", m="h"), sub("4", "heb"), sub("5", "xyz"), sub("6"),
     )))
-    files = respx.get("https://files.test/3").mock(return_value=httpx.Response(200, content=SOURCE_SRT.encode()))
+    files = {i: respx.get(f"https://files.test/{i}").mock(
+        return_value=httpx.Response(200, content=SOURCE_SRT.encode())) for i in "136"}
     api = fake_api(respx)
     with make_client(tmp_path) as client:
-        [entry] = client.get("/he/subtitles/movie/tt5.json").json()["subtitles"]
-        assert entry["id"] == "localsubs-he-3" and entry["label"] == "Spanish → Hebrew"
+        tracks = client.get("/he/subtitles/movie/tt5.json").json()["subtitles"]
+        # English (preferred) first, then the most common other language; Hebrew is skipped.
+        assert [(t["id"], t["label"], t["lang"]) for t in tracks] == [
+            ("localsubs-he-6", "English → Hebrew", "heb"),
+            ("localsubs-he-3", "Spanish → Hebrew", "heb"),
+            ("localsubs-he-1", "French → Hebrew", "heb"),
+        ]
+        wait_for_file(client, "/he/sub/6.srt")
+        # Only the best track starts by itself; the others start when selected.
+        assert files["6"].called and not files["3"].called and not files["1"].called
         wait_for_file(client, "/he/sub/3.srt")
-    assert files.called
-    assert json.loads(api.calls[0].request.content)["source_lang"] == "es"
+    assert files["3"].called and not files["1"].called
+    assert [json.loads(c.request.content)["source_lang"] for c in api.calls] == ["en", "es"]
 
 
 @respx.mock
-def test_preferred_order_beats_fallback(tmp_path):
+def test_preferred_order_beats_file_count(tmp_path):
     respx.get(f"{OPENSUBS}/subtitles/movie/tt6.json").mock(return_value=httpx.Response(200, json=opensubs_listing(
         sub("1", "spa"), sub("2", "spa"), sub("3", "ger"),
     )))
     with make_client(tmp_path, source_langs="eng,ger") as client:
-        [entry] = client.get("/he/subtitles/movie/tt6.json").json()["subtitles"]
-    assert entry["label"] == "German → Hebrew"
+        tracks = client.get("/he/subtitles/movie/tt6.json").json()["subtitles"]
+    assert [t["label"] for t in tracks] == ["German → Hebrew", "Spanish → Hebrew"]
 
 
 @respx.mock

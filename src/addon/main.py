@@ -31,8 +31,8 @@ _CD_PART = re.compile(r"(?<![a-z])cd\s*[12](?!\d)", re.IGNORECASE)
 def manifest(config: InstallConfig | None, base_url: str) -> dict:
     target = config.lang if config else None
     description = ("Translates subtitles from OpenSubtitles with the translation model "
-                   "running on your home server: from English when there is an English "
-                   "subtitle, otherwise from another language.")
+                   "running on your home server, from each language OpenSubtitles has "
+                   "(English first).")
     if config and config.api_url:
         description += f" Translation API: {urlsplit(config.api_url).netloc}."
     return {
@@ -139,22 +139,24 @@ def create_app(
         # Forward the path as Stremio sent it (still URL-encoded) to OpenSubtitles.
         raw_path = request.scope.get("raw_path", b"").decode("latin-1")
         rest = raw_path.split("/subtitles/", 1)[1]
-        sources = await find_sources(request.app.state.translator.web, settings, rest, lang)
-        if not sources:
-            return {"subtitles": [], "cacheMaxAge": 600}
-        key = request.app.state.translator.start(lang, sources, api_for(cfg))
-        source_lang = sources[0].lang
+        translator: Translator = request.app.state.translator
+        groups = await find_sources(translator.web, settings, rest, lang)
         base = f"{request.url.scheme}://{request.url.netloc}"
-        return {
-            "subtitles": [{
+        subtitles = []
+        for n, sources in enumerate(groups):
+            # The best track starts translating now; the others when they are selected.
+            if n == 0:
+                key = translator.start(lang, sources, api_for(cfg))
+            else:
+                key = translator.offer(lang, sources, api_for(cfg))
+            subtitles.append({
                 "id": f"localsubs-{lang.code}-{key}",
                 "url": f"{base}/{quote(config, safe='')}/sub/{key}.srt",
                 "lang": ISO639_2.get(lang.code, lang.code),
                 # Shown in the subtitle picker, so viewers can see which language it came from.
-                "label": f"{source_lang.name} → {lang.name}",
-            }],
-            "cacheMaxAge": 600,
-        }
+                "label": f"{sources[0].lang.name} → {lang.name}",
+            })
+        return {"subtitles": subtitles, "cacheMaxAge": 600}
 
     @app.get("/{config}/sub/{key}.srt")
     async def subtitle_file(request: Request, config: str, key: str):
@@ -164,7 +166,7 @@ def create_app(
         translator: Translator = request.app.state.translator
         if path := translator.cached(lang, key):
             return FileResponse(path, media_type="application/x-subrip", headers=SRT_HEADERS)
-        job = translator.job(lang, key)
+        job = translator.job(lang, key) or translator.start_offered(lang, key)
         if job is None:
             raise HTTPException(404, "unknown subtitle; play the video again to start translating it")
         try:
@@ -203,13 +205,12 @@ async def check_api(client: httpx.AsyncClient, api: Api) -> dict:
     return {"ok": True, "message": f"Connected: {model} is ready."}
 
 
-async def find_sources(web: httpx.AsyncClient, settings: AddonSettings, path: str, target: Language) -> list[Source]:
-    """Subtitles that OpenSubtitles has for the video in one source language, best first.
-
-    The language is the first of the preferred source languages that OpenSubtitles has;
-    failing those (if fallback is on) the other language the model knows with the most
-    files. Within it, the ones matched by the video's hash come first. All sources share
-    one language, so the track's "English → Hebrew" label is right whichever one is used."""
+async def find_sources(web: httpx.AsyncClient, settings: AddonSettings, path: str,
+                       target: Language) -> list[list[Source]]:
+    """Subtitles that OpenSubtitles has for the video, one group per source language,
+    best language first: the preferred source languages in order, then (if fallback is on)
+    the other languages the model knows, the ones with the most files first. Within a
+    group, the files matched by the video's hash come first."""
     try:
         resp = await web.get(f"{settings.opensubs_url}/subtitles/{path}")
         resp.raise_for_status()
@@ -234,8 +235,6 @@ async def find_sources(web: httpx.AsyncClient, settings: AddonSettings, path: st
         # Files for one CD of a two-CD release cover only part of the movie.
         part_file = bool(_CD_PART.search(str(sub.get("subtitleFileName", ""))))
         candidates.append(((not hash_match, part_file, n), Source(sub_id, url, lang)))
-    if not candidates:
-        return []
     counts = Counter(source.lang.code for _, source in candidates)
     first_seen = {}
     for n, (_, source) in enumerate(candidates):
@@ -246,9 +245,11 @@ async def find_sources(web: httpx.AsyncClient, settings: AddonSettings, path: st
             return (0, ranks[code])
         return (1, -counts[code], first_seen[code])
 
-    best = min(counts, key=language_rank)
-    sources = sorted((c for c in candidates if c[1].lang.code == best), key=lambda item: item[0])
-    return [s for _, s in sources[:3]]
+    groups = []
+    for code in sorted(counts, key=language_rank):
+        sources = sorted((c for c in candidates if c[1].lang.code == code), key=lambda item: item[0])
+        groups.append([s for _, s in sources[:3]])
+    return groups
 
 
 def configure_page(host: str, current: InstallConfig) -> str:

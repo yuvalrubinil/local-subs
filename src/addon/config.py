@@ -16,8 +16,8 @@ class AddonSettings(BaseSettings):
     opensubs_url: str = "https://opensubtitles-v3.strem.io"
     # Source languages to translate from, in order of preference (ISO 639-2, comma separated).
     source_langs: str = "eng"
-    # When none of those is on OpenSubtitles, translate from any other language the model
-    # knows (the one with the most files). The track's label shows which language was used.
+    # Also offer tracks translated from every other language the model knows, after those.
+    # Each track is labeled with its source language, e.g. "Spanish → Hebrew".
     source_fallback: bool = True
 
     data_dir: Path = Path("/data")

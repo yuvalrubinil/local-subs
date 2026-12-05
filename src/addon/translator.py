@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import re
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -15,6 +16,8 @@ from .config import AddonSettings
 
 log = logging.getLogger("addon")
 
+# Offered tracks remembered at most; older ones need the video to be played again.
+MAX_OFFERED = 5000
 _SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -81,6 +84,8 @@ class Translator:
         self.api = api
         self.web = web
         self.jobs: dict[str, Job] = {}
+        # Tracks listed in Stremio but not selected yet: job id -> what to translate.
+        self.offered: OrderedDict[str, tuple[list[Source], Api]] = OrderedDict()
         self.slots = asyncio.Semaphore(max(1, settings.max_jobs))
         self._tasks: set[asyncio.Task] = set()
 
@@ -103,6 +108,24 @@ class Translator:
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
         return key
+
+    def offer(self, target: Language, sources: list[Source], api: Api) -> str:
+        """Remember a track that starts translating only when it is selected. Returns its key."""
+        key = sources[0].id
+        job_id = f"{target.code}/{key}"
+        self.offered[job_id] = (sources, api)
+        self.offered.move_to_end(job_id)
+        while len(self.offered) > MAX_OFFERED:
+            self.offered.popitem(last=False)
+        return key
+
+    def start_offered(self, target: Language, key: str) -> Job | None:
+        """Start an offered track, if it was offered; returns its job."""
+        offered = self.offered.get(f"{target.code}/{key}")
+        if offered is None:
+            return None
+        self.start(target, *offered)
+        return self.job(target, key)
 
     async def close(self) -> None:
         """Stop running translations; finished files are already on disk."""
