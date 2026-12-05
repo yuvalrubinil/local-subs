@@ -3,6 +3,7 @@ import html
 import json
 import logging
 import re
+from collections import Counter
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -30,7 +31,8 @@ _CD_PART = re.compile(r"(?<![a-z])cd\s*[12](?!\d)", re.IGNORECASE)
 def manifest(config: InstallConfig | None, base_url: str) -> dict:
     target = config.lang if config else None
     description = ("Translates subtitles from OpenSubtitles with the translation model "
-                   "running on your home server.")
+                   "running on your home server: from English when there is an English "
+                   "subtitle, otherwise from another language.")
     if config and config.api_url:
         description += f" Translation API: {urlsplit(config.api_url).netloc}."
     return {
@@ -141,12 +143,15 @@ def create_app(
         if not sources:
             return {"subtitles": [], "cacheMaxAge": 600}
         key = request.app.state.translator.start(lang, sources, api_for(cfg))
+        source_lang = sources[0].lang
         base = f"{request.url.scheme}://{request.url.netloc}"
         return {
             "subtitles": [{
                 "id": f"localsubs-{lang.code}-{key}",
                 "url": f"{base}/{quote(config, safe='')}/sub/{key}.srt",
                 "lang": ISO639_2.get(lang.code, lang.code),
+                # Shown in the subtitle picker, so viewers can see which language it came from.
+                "label": f"{source_lang.name} → {lang.name}",
             }],
             "cacheMaxAge": 600,
         }
@@ -199,8 +204,12 @@ async def check_api(client: httpx.AsyncClient, api: Api) -> dict:
 
 
 async def find_sources(web: httpx.AsyncClient, settings: AddonSettings, path: str, target: Language) -> list[Source]:
-    """Subtitles that OpenSubtitles has for the video, best first: the preferred source
-    languages in order, and within a language the ones matched by the video's hash first."""
+    """Subtitles that OpenSubtitles has for the video in one source language, best first.
+
+    The language is the first of the preferred source languages that OpenSubtitles has;
+    failing those (if fallback is on) the other language the model knows with the most
+    files. Within it, the ones matched by the video's hash come first. All sources share
+    one language, so the track's "English → Hebrew" label is right whichever one is used."""
     try:
         resp = await web.get(f"{settings.opensubs_url}/subtitles/{path}")
         resp.raise_for_status()
@@ -209,18 +218,36 @@ async def find_sources(web: httpx.AsyncClient, settings: AddonSettings, path: st
         log.warning("OpenSubtitles lookup failed: %s", exc)
         return []
     preferred = [resolve_language(code) for code in settings.source_lang_list]
-    ranks = {lang.code: n for n, lang in enumerate(preferred) if lang}
-    sources = []
+    ranks = {}
+    for lang in preferred:
+        if lang:
+            ranks.setdefault(lang.code, len(ranks))
+    candidates = []
     for n, sub in enumerate(found):
         lang = resolve_language(str(sub.get("lang", "")))
         sub_id, url = str(sub.get("id", "")), sub.get("url")
-        if lang is None or lang.code == target.code or lang.code not in ranks or not url or not safe_id(sub_id):
+        if lang is None or lang.code == target.code or not url or not safe_id(sub_id):
+            continue
+        if lang.code not in ranks and not settings.source_fallback:
             continue
         hash_match = sub.get("m") == "h"
         # Files for one CD of a two-CD release cover only part of the movie.
         part_file = bool(_CD_PART.search(str(sub.get("subtitleFileName", ""))))
-        sources.append(((ranks[lang.code], not hash_match, part_file, n), Source(sub_id, url, lang)))
-    sources.sort(key=lambda item: item[0])
+        candidates.append(((not hash_match, part_file, n), Source(sub_id, url, lang)))
+    if not candidates:
+        return []
+    counts = Counter(source.lang.code for _, source in candidates)
+    first_seen = {}
+    for n, (_, source) in enumerate(candidates):
+        first_seen.setdefault(source.lang.code, n)
+
+    def language_rank(code: str) -> tuple:
+        if code in ranks:
+            return (0, ranks[code])
+        return (1, -counts[code], first_seen[code])
+
+    best = min(counts, key=language_rank)
+    sources = sorted((c for c in candidates if c[1].lang.code == best), key=lambda item: item[0])
     return [s for _, s in sources[:3]]
 
 

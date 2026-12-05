@@ -56,6 +56,7 @@ services:
       ADDON_API_URL: http://api:8000
       ADDON_API_KEY: ${API_KEY:-}
       ADDON_SOURCE_LANGS: ${ADDON_SOURCE_LANGS:-eng}
+      ADDON_SOURCE_FALLBACK: ${ADDON_SOURCE_FALLBACK:-true}
       ADDON_TLS: ${ADDON_TLS:-local-ip}
       ADDON_MAX_JOBS: ${ADDON_MAX_JOBS:-2}
     volumes:

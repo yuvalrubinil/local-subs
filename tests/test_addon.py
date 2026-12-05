@@ -81,6 +81,7 @@ def test_subtitles_translates_whole_file(tmp_path):
         [entry] = r.json()["subtitles"]
         # The hash-matched English file is preferred; French and Hebrew sources are skipped.
         assert entry["lang"] == "heb" and entry["id"] == "localsubs-he-333"
+        assert entry["label"] == "English → Hebrew"
         assert entry["url"] == "http://testserver/he/sub/333.srt"
         text = wait_for_file(client, "/he/sub/333.srt")
 
@@ -113,14 +114,44 @@ def test_finished_file_is_served_from_disk(tmp_path):
 
 
 @respx.mock
+def test_falls_back_to_the_most_common_other_language(tmp_path):
+    respx.get(f"{OPENSUBS}/subtitles/movie/tt5.json").mock(return_value=httpx.Response(200, json=opensubs_listing(
+        sub("1", "fre"), sub("2", "spa"), sub("3", "spa", m="h"), sub("4", "heb"), sub("5", "xyz"),
+    )))
+    files = respx.get("https://files.test/3").mock(return_value=httpx.Response(200, content=SOURCE_SRT.encode()))
+    api = fake_api(respx)
+    with make_client(tmp_path) as client:
+        [entry] = client.get("/he/subtitles/movie/tt5.json").json()["subtitles"]
+        assert entry["id"] == "localsubs-he-3" and entry["label"] == "Spanish → Hebrew"
+        wait_for_file(client, "/he/sub/3.srt")
+    assert files.called
+    assert json.loads(api.calls[0].request.content)["source_lang"] == "es"
+
+
+@respx.mock
+def test_preferred_order_beats_fallback(tmp_path):
+    respx.get(f"{OPENSUBS}/subtitles/movie/tt6.json").mock(return_value=httpx.Response(200, json=opensubs_listing(
+        sub("1", "spa"), sub("2", "spa"), sub("3", "ger"),
+    )))
+    with make_client(tmp_path, source_langs="eng,ger") as client:
+        [entry] = client.get("/he/subtitles/movie/tt6.json").json()["subtitles"]
+    assert entry["label"] == "German → Hebrew"
+
+
+@respx.mock
 def test_no_sources(tmp_path):
     respx.get(f"{OPENSUBS}/subtitles/movie/tt2.json").mock(
         return_value=httpx.Response(200, json=opensubs_listing(sub("1", "spa")))
     )
     respx.get(f"{OPENSUBS}/subtitles/movie/tt3.json").mock(return_value=httpx.Response(500))
-    with make_client(tmp_path) as client:
+    respx.get(f"{OPENSUBS}/subtitles/movie/tt7.json").mock(
+        return_value=httpx.Response(200, json=opensubs_listing(sub("1", "heb")))
+    )
+    with make_client(tmp_path, source_fallback=False) as client:
         assert client.get("/he/subtitles/movie/tt2.json").json()["subtitles"] == []
+    with make_client(tmp_path) as client:
         assert client.get("/he/subtitles/movie/tt3.json").json()["subtitles"] == []
+        assert client.get("/he/subtitles/movie/tt7.json").json()["subtitles"] == []
         assert client.get("/he/sub/999.srt").status_code == 404
         assert client.get("/he/sub/..%2Fx.srt").status_code == 404
 
