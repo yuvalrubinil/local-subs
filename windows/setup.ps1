@@ -21,25 +21,6 @@ $ProgressPreference = 'SilentlyContinue'  # Windows PowerShell downloads crawl w
 . (Join-Path $PSScriptRoot 'common.ps1')
 Set-Location $Root
 
-# Runs a program. Windows PowerShell would turn its stderr output into errors that stop
-# this script; here they are only output.
-function Invoke-Native([scriptblock]$action) {
-    $ErrorActionPreference = 'Continue'
-    & $action
-}
-
-function Invoke-Step([string]$description, [scriptblock]$action) {
-    if ($DryRun) { Write-Host "    would: $description" } else { & $action }
-}
-
-function Read-YesNo([string]$question, [bool]$default) {
-    if ($Yes) { return $default }
-    $hint = if ($default) { '[Y/n]' } else { '[y/N]' }
-    $answer = Read-Host "$question $hint"
-    if (-not $answer) { return $default }
-    return $answer -match '^[Yy]'
-}
-
 if ([Environment]::Is64BitOperatingSystem -eq $false -or $env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
     Stop-WithError "local-subs needs 64-bit Windows on an Intel or AMD processor (x64)."
 }

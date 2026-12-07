@@ -150,7 +150,7 @@ Run these on the GPU computer, in the `local-subs` folder.
 | Stop (frees the GPU) / start again | `docker compose stop` / `docker compose start` |
 | Update | `git pull && ./setup.sh` |
 | See what it's doing | `docker compose logs -f addon` |
-| Uninstall | See [Uninstall](#uninstall) |
+| Uninstall | `./uninstall.sh` (see [Uninstall](#uninstall)) |
 
 **Windows** (in Command Prompt or PowerShell):
 
@@ -160,15 +160,40 @@ Run these on the GPU computer, in the `local-subs` folder.
 | Is it running? | `.\local-subs status` |
 | Update | `git pull`, then `.\setup.cmd` |
 | See what it's doing | `.\local-subs logs` (or `logs addon` to follow one) |
-| Uninstall | See [Uninstall](#uninstall) |
+| Uninstall | `.\uninstall.cmd` (see [Uninstall](#uninstall)) |
 
 ### Uninstall
 
-These steps remove everything local-subs put on the computer: the programs, the translation model, the saved subtitles, the logs and the settings.
+One command removes everything local-subs put on the computer: the programs, the translation model, the saved subtitles, the logs, the settings, and the `local-subs` folder itself. Run it on the GPU computer, in the `local-subs` folder.
 
-**First, in Stremio:** go to **Addons**, find **Local Subs**, and press **Uninstall**. Do it once, on any device signed in to your account.
+**Linux:**
 
-#### Linux
+```bash
+./uninstall.sh
+```
+
+**Windows** (in Command Prompt or PowerShell):
+
+```bat
+.\uninstall.cmd
+```
+
+It asks once before it starts. Then it asks about each program the installer may have added, and keeps it unless you say yes: Docker, the NVIDIA Container Toolkit and the Stremio app on Linux; the Stremio app and Python on Windows. Removing Docker deletes **all** your Docker containers, images and volumes, not only those of local-subs.
+
+| Option (Linux / Windows) | What it does |
+|---|---|
+| `--purge` / `-Purge` | Also removes those programs, without asking about each |
+| `--yes` / `-Yes` | Doesn't ask anything, and keeps those programs |
+| `--dry-run` / `-DryRun` | Only shows what it would remove |
+
+It never removes the GPU driver or Git: other programs use them.
+
+**One step is left, in Stremio:** go to **Addons**, find **Local Subs**, and press **Uninstall**. Do it once, on any device signed in to your account.
+
+On Windows, the empty `local-subs` folder can stay behind when the terminal is open in it. Close the terminal and delete the folder.
+
+<details>
+<summary><b>Uninstall by hand on Linux</b></summary>
 
 In the `local-subs` folder:
 
@@ -194,7 +219,10 @@ The installer may also have installed the programs below. Remove one only if you
 
 Leave the NVIDIA driver installed: your screen uses it too.
 
-#### Windows
+</details>
+
+<details>
+<summary><b>Uninstall by hand on Windows</b></summary>
 
 In PowerShell, in the `local-subs` folder:
 
@@ -219,6 +247,8 @@ The installer may also have installed the programs below. Remove one only if you
 | Stremio app (setup **a**) | `winget uninstall --exact --id Stremio.Stremio` |
 | Python 3.12 | `winget uninstall --exact --id Python.Python.3.12` |
 | Git | `winget uninstall --exact --id Git.Git` |
+
+</details>
 
 ## How it works
 
@@ -247,6 +277,7 @@ The addon downloads that certificate and renews it automatically. The subtitles 
 - **`linux/install.sh`** detects the GPU, picks llama.cpp's CUDA build (NVIDIA) or Vulkan build (AMD and Intel), and tunes the settings to the GPU's memory: 2, 4 or 8 lines at once, for under 6 GB, 6–10 GB, or more. With several GPUs, it uses the dedicated one with the most memory. It saves its choices in `.env`, starts everything, and prints an addon link for each network. Options: `--dry-run`, `--backend cuda|vulkan`.
 - **`setup.cmd`** (Windows) runs `windows/setup.ps1`, which does both jobs without Docker. It installs Python if it's missing, puts the API and the addon in `.venv`, and downloads llama.cpp's newest Windows build for the GPU into `.runtime`: CUDA for NVIDIA, the newest version the driver supports, and Vulkan for AMD and Intel. It tunes the settings to the GPU's memory the same way and saves them in `.env`. For setups `b` and `c` it adds a `local-subs` rule to Windows Firewall; for setup `a` it offers to install the Stremio app. It adds a shortcut to the Startup folder, starts everything, and prints the addon link. Options: `-DryRun`, `-Setup a|b|c`, `-Yes`, `-Backend cuda|vulkan`.
 - **`local-subs.cmd`** (Windows) starts and stops the three programs, and restarts any that stops. The model, the logs and the saved subtitles are in `.runtime`.
+- **`uninstall.sh`** and **`uninstall.cmd`** undo all of it: see [Uninstall](#uninstall). Options: `--dry-run`, `--yes`, `--purge` (on Windows: `-DryRun`, `-Yes`, `-Purge`).
 </details>
 
 ## Supported languages

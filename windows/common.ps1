@@ -20,6 +20,27 @@ function Stop-WithError($text) {
     exit 1
 }
 
+# Runs a program. Windows PowerShell would turn its stderr output into errors that stop
+# this script; here they are only output.
+function Invoke-Native([scriptblock]$action) {
+    $ErrorActionPreference = 'Continue'
+    & $action
+}
+
+# In a dry run ($DryRun in the calling script), only says what it would do.
+function Invoke-Step([string]$description, [scriptblock]$action) {
+    if ($DryRun) { Write-Host "    would: $description" } else { & $action }
+}
+
+# With -Yes ($Yes in the calling script), the default answer.
+function Read-YesNo([string]$question, [bool]$default) {
+    if ($Yes) { return $default }
+    $hint = if ($default) { '[Y/n]' } else { '[y/N]' }
+    $answer = Read-Host "$question $hint"
+    if (-not $answer) { return $default }
+    return $answer -match '^[Yy]'
+}
+
 # The .env file as a hashtable (later lines win, like docker compose).
 function Read-DotEnv {
     $values = @{}
