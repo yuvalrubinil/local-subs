@@ -14,3 +14,6 @@ dist/
 # Model files (downloaded at runtime into a Docker volume)
 *.gguf
 addon-data/
+
+# Windows install: llama.cpp, the model, logs (setup.ps1)
+.runtime/

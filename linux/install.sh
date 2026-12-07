@@ -3,11 +3,13 @@
 # settings, writes them to .env, then starts the model server, the API and the
 # Stremio addon with Docker Compose.
 #
-#   ./install.sh                  detect and install
-#   ./install.sh --dry-run        only show what would be chosen
-#   ./install.sh --backend cuda   force a backend (cuda | vulkan)
+#   ./linux/install.sh                  detect and install
+#   ./linux/install.sh --dry-run        only show what would be chosen
+#   ./linux/install.sh --backend cuda   force a backend (cuda | vulkan)
+#
+# It works from the folder above this one, where .env and docker-compose.yml are.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 DRY_RUN=0
 FORCE_BACKEND=""
@@ -107,7 +109,7 @@ else
     fi
     if vulkan_possible; then
         use_vulkan
-        [ "$has_nvidia" = 1 ] && warn "Falling back to the $gpu_desc GPU. Re-run ./install.sh after fixing NVIDIA to use it."
+        [ "$has_nvidia" = 1 ] && warn "Falling back to the $gpu_desc GPU. Re-run ./linux/install.sh after fixing NVIDIA to use it."
     elif [ "$has_amd" = 1 ] || [ "$has_intel" = 1 ]; then
         die "An AMD/Intel GPU is present but /dev/dri has no render device. Check that the amdgpu/i915 driver is loaded (lsmod | grep -E 'amdgpu|i915|xe'), or that the GPU is passed through to this VM/LXC."
     else
@@ -147,7 +149,7 @@ user_has() { printf '%s\n' "$user_env" | grep -qE "^[[:space:]]*$1="; }
 
 block="$BEGIN"$'\n'
 block+="GPU_BACKEND=$backend"$'\n'
-block+="COMPOSE_FILE=docker-compose.yml:docker-compose.$backend.yml"$'\n'
+block+="COMPOSE_FILE=docker-compose.yml:linux/docker-compose.$backend.yml"$'\n'
 block+="LLAMA_IMAGE=$llama_image"$'\n'
 user_has LLM_PARALLEL || block+="LLM_PARALLEL=$parallel"$'\n'
 user_has CTX_SIZE     || block+="CTX_SIZE=$ctx"$'\n'

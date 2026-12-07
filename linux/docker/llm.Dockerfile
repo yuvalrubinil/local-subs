@@ -6,7 +6,7 @@ FROM ${LLAMA_IMAGE}
 
 ENV LLAMA_CACHE=/models \
     HF_HOME=/models/hf
-COPY docker/llm-entrypoint.sh /usr/local/bin/llm-entrypoint.sh
+COPY linux/docker/llm-entrypoint.sh /usr/local/bin/llm-entrypoint.sh
 RUN chmod +x /usr/local/bin/llm-entrypoint.sh
 
 ENTRYPOINT ["/usr/local/bin/llm-entrypoint.sh"]

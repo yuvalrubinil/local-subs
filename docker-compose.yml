@@ -1,14 +1,14 @@
-# Install with:  ./install.sh
+# Install with:  ./setup.sh  (or ./linux/install.sh if Docker and the GPU driver are ready)
 # It detects the GPU and sets COMPOSE_FILE in .env to add the matching file:
-#   docker-compose.cuda.yml    NVIDIA (CUDA build)
-#   docker-compose.vulkan.yml  AMD / Intel (Vulkan build)
+#   linux/docker-compose.cuda.yml    NVIDIA (CUDA build)
+#   linux/docker-compose.vulkan.yml  AMD / Intel (Vulkan build)
 # After that, plain `docker compose ...` commands use the right setup.
 
 services:
   llm:
     build:
       context: .
-      dockerfile: docker/llm.Dockerfile
+      dockerfile: linux/docker/llm.Dockerfile
       args:
         LLAMA_IMAGE: ${LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-vulkan}
     restart: unless-stopped
@@ -32,7 +32,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: docker/api.Dockerfile
+      dockerfile: linux/docker/api.Dockerfile
     restart: unless-stopped
     depends_on:
       llm:
@@ -48,7 +48,7 @@ services:
   addon:
     build:
       context: .
-      dockerfile: docker/addon.Dockerfile
+      dockerfile: linux/docker/addon.Dockerfile
     restart: unless-stopped
     depends_on:
       - api

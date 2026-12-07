@@ -1,0 +1,4 @@
+# Shell scripts must keep Unix line endings, or bash on Windows (Git Bash) rejects them.
+*.sh text eol=lf
+# Batch files need Windows line endings.
+*.cmd text eol=crlf

@@ -15,8 +15,8 @@
   <img alt="GPU: NVIDIA, AMD, Intel" src="https://img.shields.io/badge/GPU-NVIDIA%20%7C%20AMD%20%7C%20Intel-f59e0b?style=flat-square">
   <img alt="38 languages" src="https://img.shields.io/badge/languages-38-1e293b?style=flat-square">
   <br>
-  <img alt="Platform: Linux" src="https://img.shields.io/badge/platform-Linux-2ea44f?style=flat-square&logo=linux&logoColor=white">
-  <a href="#roadmap"><img alt="Windows and macOS: in progress" src="https://img.shields.io/badge/Windows%20%7C%20macOS-in%20progress-lightgrey?style=flat-square"></a>
+  <img alt="Platform: Linux and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-2ea44f?style=flat-square">
+  <a href="#roadmap"><img alt="macOS: in progress" src="https://img.shields.io/badge/macOS-in%20progress-lightgrey?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@ Can't find subtitles in your language? local-subs makes them, at home. It takes 
 - 🎬 **A translated track for every movie and episode**, on TV, phone, desktop or Stremio Web.
 - 🧠 **Translates with context**, so gender, plurals and pronouns come out right.
 - ⚡ **Watch while it works.** The lines done so far show right away; finished subtitles are saved for next time.
-- 🏠 **Your hardware, one command.** NVIDIA, AMD or Intel GPU, detected and tuned automatically.
+- 🏠 **Your hardware, one command.** On Linux or Windows, with an NVIDIA, AMD or Intel GPU, detected and tuned automatically.
 - 🌍 **At home or away**, through the VPN you already use.
 
 <p align="center">
@@ -47,15 +47,26 @@ Can't find subtitles in your language? local-subs makes them, at home. It takes 
 ### What you need
 
 A computer with:
-- **Linux** (Ubuntu or Debian for the automatic install);
+- **Linux or Windows**;
 - **a GPU with 6 GB of memory or more**: NVIDIA, AMD or Intel;
 - **10 GB of free disk**.
 
 This is the **GPU computer**. Stremio can run on it, or on your TV, phone or laptop.
 
+| | Linux | Windows |
+|---|---|---|
+| **System** | Ubuntu or Debian for the automatic install | Windows 10 or 11, 64-bit |
+| **How it runs** | In Docker | As ordinary programs, without Docker |
+| **GPU driver** | The installer installs the NVIDIA driver on Ubuntu | Install the latest driver for your GPU yourself |
+| **Starts** | With the computer | When you sign in to Windows |
+
 ### 1. Install
 
-On the GPU computer:
+Do this on the GPU computer. Pick your system:
+
+#### Linux
+
+In a terminal:
 
 ```bash
 sudo apt install -y git
@@ -64,7 +75,26 @@ cd local-subs
 ./setup.sh
 ```
 
-It asks one question:
+It installs Docker, and on NVIDIA GPUs the driver and container toolkit, if they're missing. If it asks you to restart (after installing the NVIDIA driver), restart, then run `./setup.sh` again.
+
+#### Windows
+
+In PowerShell or Command Prompt:
+
+```bat
+winget install --exact --id Git.Git
+git clone https://github.com/yuvalrubinil/local_subs.git local-subs
+cd local-subs
+.\setup.cmd
+```
+
+No Git? Download the code as a ZIP from GitHub, unpack it, and double-click `setup.cmd`.
+
+It installs Python if it's missing, and llama.cpp's Windows build for your GPU: CUDA for NVIDIA, Vulkan for AMD and Intel. With setups **b** and **c** it opens the addon's ports in Windows Firewall; Windows asks for permission once.
+
+#### The one question it asks
+
+On both systems, the installer asks how you watch:
 
 | Choose | If you watch Stremio… |
 |---|---|
@@ -72,14 +102,14 @@ It asks one question:
 | **b** | on other devices at home (TV, phone, laptop) |
 | **c** | at home and away, through your VPN (see [Using your VPN](#using-your-vpn)) |
 
-Then it installs everything that's missing (Docker, and the GPU driver if needed) and starts local-subs. The first time takes a while: it downloads the translation model (about 4.6 GB).
+Then it installs what's missing and starts local-subs. The first time takes a while: it downloads the translation model (about 4.6 GB).
 
-- **If it asks you to restart** (to install the NVIDIA driver): restart, then run `./setup.sh` again.
-- **At the end it prints the link to open**, for example:
-  ```
-  Done. Now add the addon to Stremio:
-    1. Open on any device at home:  https://192-168-1-10.local-ip.sh:7000/configure
-  ```
+At the end it prints the link to open, for example:
+
+```
+Done. Now add the addon to Stremio:
+  1. Open on any device at home:  https://192-168-1-10.local-ip.sh:7000/configure
+```
 
 ### 2. Add the addon to Stremio
 
@@ -103,22 +133,92 @@ The first time, translation takes a few minutes. Lines that aren't ready yet sho
 
 To watch away from home, use any VPN that connects your devices to the GPU computer: Tailscale, ZeroTier, WireGuard, NetBird, Headscale, OpenVPN, and others.
 
-1. **Connect the GPU computer to your VPN** before running `./setup.sh`: install the VPN's app or client on it and sign in, the same way as on your phone or laptop.
-2. **Run `./setup.sh` and choose `c`.** It finds the VPN and prints its link, for example `https://100-64-0-5.local-ip.sh:7000/configure`. That's the GPU computer's address on the VPN, with dashes instead of dots.
+1. **Connect the GPU computer to your VPN** before running the installer (`./setup.sh` on Linux, `.\setup.cmd` on Windows): install the VPN's app or client on it and sign in, the same way as on your phone or laptop.
+2. **Run the installer and choose `c`.** It finds the VPN and prints its link, for example `https://100-64-0-5.local-ip.sh:7000/configure`. That's the GPU computer's address on the VPN, with dashes instead of dots.
 3. **Connect the devices you watch on to the same VPN**, and install the addon from that link (step 2).
 
-The VPN link works at home too, so it's the only one you need. If you set up the VPN later, run `./setup.sh` again to get the link.
+The VPN link works at home too, so it's the only one you need. If you set up the VPN later, run the installer again to get the link.
 
 ### Everyday commands
 
-Run these on the GPU computer, in the `local-subs` folder:
+Run these on the GPU computer, in the `local-subs` folder.
+
+**Linux** (in a terminal):
 
 | To | Run |
 |---|---|
 | Stop (frees the GPU) / start again | `docker compose stop` / `docker compose start` |
 | Update | `git pull && ./setup.sh` |
 | See what it's doing | `docker compose logs -f addon` |
-| Uninstall, including the model and saved subtitles | `docker compose down -v --rmi all` |
+| Uninstall | See [Uninstall](#uninstall) |
+
+**Windows** (in Command Prompt or PowerShell):
+
+| To | Run |
+|---|---|
+| Stop (frees the GPU) / start again | `.\local-subs stop` / `.\local-subs start` |
+| Is it running? | `.\local-subs status` |
+| Update | `git pull`, then `.\setup.cmd` |
+| See what it's doing | `.\local-subs logs` (or `logs addon` to follow one) |
+| Uninstall | See [Uninstall](#uninstall) |
+
+### Uninstall
+
+These steps remove everything local-subs put on the computer: the programs, the translation model, the saved subtitles, the logs and the settings.
+
+**First, in Stremio:** go to **Addons**, find **Local Subs**, and press **Uninstall**. Do it once, on any device signed in to your account.
+
+#### Linux
+
+In the `local-subs` folder:
+
+```bash
+# Containers, the model, the saved subtitles, and the images built for local-subs
+docker compose down -v --rmi all --remove-orphans
+# The images those were built from (an error for one you don't have is fine)
+docker image rm ghcr.io/ggml-org/llama.cpp:server-cuda ghcr.io/ggml-org/llama.cpp:server-vulkan python:3.12-slim
+# Docker's build cache. This clears it for your other Docker projects too.
+docker builder prune -af
+# The code and the settings
+cd .. && rm -rf local-subs
+```
+
+The installer may also have installed the programs below. Remove one only if you don't use it for anything else.
+
+| Installed | Remove with |
+|---|---|
+| Stremio app (setup **a**) | `flatpak uninstall --delete-data com.stremio.Stremio` |
+| NVIDIA Container Toolkit | `sudo apt purge nvidia-container-toolkit`<br>`sudo rm -f /etc/apt/sources.list.d/nvidia-container-toolkit.list /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg`<br>If you keep Docker, also delete the `nvidia` entry under `runtimes` in `/etc/docker/daemon.json` and run `sudo systemctl restart docker`. |
+| Docker | `sudo apt purge docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin docker-ce-rootless-extras`<br>`sudo rm -rf /var/lib/docker /var/lib/containerd /etc/docker`<br>`sudo rm -f /etc/apt/sources.list.d/docker.* /etc/apt/keyrings/docker.*`<br>`sudo gpasswd -d "$USER" docker`<br>This deletes **all** your Docker containers, images and volumes, not only those of local-subs. |
+| Git, curl, flatpak | `sudo apt purge git curl flatpak` |
+
+Leave the NVIDIA driver installed: your screen uses it too.
+
+#### Windows
+
+In PowerShell, in the `local-subs` folder:
+
+```powershell
+# Stop local-subs
+.\local-subs stop
+# Don't start it when you sign in
+Remove-Item "$([Environment]::GetFolderPath('Startup'))\local-subs.lnk" -ErrorAction SilentlyContinue
+# The firewall rule (Windows asks for permission)
+Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -Command "Remove-NetFirewallRule -DisplayName local-subs"'
+# Downloaded Python packages kept by pip
+.\.venv\Scripts\python.exe -m pip cache purge
+# The code, the settings, llama.cpp, the model, the saved subtitles and the logs
+cd ..
+Remove-Item -Recurse -Force local-subs
+```
+
+The installer may also have installed the programs below. Remove one only if you don't use it for anything else.
+
+| Installed | Remove with |
+|---|---|
+| Stremio app (setup **a**) | `winget uninstall --exact --id Stremio.Stremio` |
+| Python 3.12 | `winget uninstall --exact --id Python.Python.3.12` |
+| Git | `winget uninstall --exact --id Git.Git` |
 
 ## How it works
 
@@ -128,7 +228,7 @@ Run these on the GPU computer, in the `local-subs` folder:
              │ has it translated 8 lines at a time, serves the result
 ```
 
-All three run in Docker on the GPU computer: the addon on port `7000` (HTTPS), the API on `8080`, and the model server internally. When you press play, the addon picks the best English subtitle, preferring one that matches your video file, and starts translating right away. It also lists a track for every other language OpenSubtitles has, labeled with it, for example *Spanish → Hebrew*; those start translating when you select them. The finished file is saved for next time.
+All three run on the GPU computer, in Docker on Linux and as ordinary programs on Windows: the addon on port `7000` (HTTPS), the API on `8080`, and the model server internally. When you press play, the addon picks the best English subtitle, preferring one that matches your video file, and starts translating right away. It also lists a track for every other language OpenSubtitles has, labeled with it, for example *Spanish → Hebrew*; those start translating when you select them. The finished file is saved for next time.
 
 <details>
 <summary><b>Why the <code>local-ip.sh</code> address?</b></summary>
@@ -143,8 +243,10 @@ The addon downloads that certificate and renews it automatically. The subtitles 
 <details>
 <summary><b>What the installers do</b></summary>
 
-- **`setup.sh`** prepares the computer for the setup you chose: Docker; on NVIDIA GPUs, the driver and container toolkit; for setup `a`, the Stremio app. It doesn't install a VPN; with setup `c`, it finds yours. Then it runs `install.sh`. Steps already done are skipped. Options: `--dry-run`, `--setup a|b|c`, `--yes`.
-- **`install.sh`** detects the GPU, picks llama.cpp's CUDA build (NVIDIA) or Vulkan build (AMD and Intel), and tunes the settings to the GPU's memory: 2, 4 or 8 lines at once, for under 6 GB, 6–10 GB, or more. With several GPUs, it uses the dedicated one with the most memory. It saves its choices in `.env`, starts everything, and prints an addon link for each network. Options: `--dry-run`, `--backend cuda|vulkan`.
+- **`setup.sh`** prepares the computer for the setup you chose: Docker; on NVIDIA GPUs, the driver and container toolkit; for setup `a`, the Stremio app. It doesn't install a VPN; with setup `c`, it finds yours. Then it runs `linux/install.sh`. Steps already done are skipped. Options: `--dry-run`, `--setup a|b|c`, `--yes`.
+- **`linux/install.sh`** detects the GPU, picks llama.cpp's CUDA build (NVIDIA) or Vulkan build (AMD and Intel), and tunes the settings to the GPU's memory: 2, 4 or 8 lines at once, for under 6 GB, 6–10 GB, or more. With several GPUs, it uses the dedicated one with the most memory. It saves its choices in `.env`, starts everything, and prints an addon link for each network. Options: `--dry-run`, `--backend cuda|vulkan`.
+- **`setup.cmd`** (Windows) runs `windows/setup.ps1`, which does both jobs without Docker. It installs Python if it's missing, puts the API and the addon in `.venv`, and downloads llama.cpp's newest Windows build for the GPU into `.runtime`: CUDA for NVIDIA, the newest version the driver supports, and Vulkan for AMD and Intel. It tunes the settings to the GPU's memory the same way and saves them in `.env`. For setups `b` and `c` it adds a `local-subs` rule to Windows Firewall; for setup `a` it offers to install the Stremio app. It adds a shortcut to the Startup folder, starts everything, and prints the addon link. Options: `-DryRun`, `-Setup a|b|c`, `-Yes`, `-Backend cuda|vulkan`.
+- **`local-subs.cmd`** (Windows) starts and stops the three programs, and restarts any that stops. The model, the logs and the saved subtitles are in `.runtime`.
 </details>
 
 ## Supported languages
@@ -171,7 +273,7 @@ curl -X POST http://<server-ip>:8080/translate \
 
 ## Configuration
 
-Edit `.env` in the `local-subs` folder, then run `docker compose up -d`.
+Edit `.env` in the `local-subs` folder, then run `docker compose up -d` (Linux) or `.\local-subs restart` (Windows).
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -182,7 +284,7 @@ Edit `.env` in the `local-subs` folder, then run `docker compose up -d`.
 | `ADDON_TLS` | `local-ip` | `off`: plain HTTP, for Stremio on the GPU computer only |
 | `ADDON_MAX_JOBS` | `2` | Subtitle files translated at the same time |
 | `MODEL_HF_REPO` / `MODEL_HF_FILE` | `tencent/Hy-MT2-7B-GGUF` / `Hy-MT2-7B-Q4_K_M.gguf` | The model |
-| `LLM_PARALLEL` / `CTX_SIZE` | set by `install.sh` | Lines translated at once / context size |
+| `LLM_PARALLEL` / `CTX_SIZE` | set by the installer | Lines translated at once / context size |
 
 On the addon's configure page, **Translation API address** is only for setups where the addon and the API run on different computers. Leave it empty otherwise.
 
@@ -194,17 +296,19 @@ On the addon's configure page, **Translation API address** is only for setups wh
 | Stremio refuses to install the addon | Use the `https://…local-ip.sh…` address, not `http://<ip>`. |
 | No translated track for a video | OpenSubtitles has no subtitle for it in a language the model knows. Subtitles built into the video can't be used: Stremio doesn't give them to addons. |
 | The track says "unknown subtitle" | Close the video and play it again. |
-| It stopped working after the GPU computer got a new IP | Run `./setup.sh` again and install the addon from the new link. Reserve a fixed IP in your router, or use the VPN link. |
-| NVIDIA driver or toolkit missing | Run `./setup.sh`; it installs them on Ubuntu. |
-| `ERROR: no supported GPU found` in the logs | Docker can't see the GPU. Run `./install.sh` and read its warnings. In a VM or LXC, pass the GPU through. |
+| It stopped working after the GPU computer got a new IP | Run the installer again and install the addon from the new link. Reserve a fixed IP in your router, or use the VPN link. |
+| NVIDIA driver or toolkit missing | **Linux:** run `./setup.sh`; it installs them on Ubuntu. **Windows:** install the driver from [nvidia.com/drivers](https://www.nvidia.com/drivers), then run `.\setup.cmd` again. |
+| `ERROR: no supported GPU found` in the logs (Linux) | Docker can't see the GPU. Run `./linux/install.sh` and read its warnings. In a VM or LXC, pass the GPU through. |
+| `no supported GPU found` in `.\local-subs logs` (Windows) | llama.cpp can't see the GPU. Install the latest driver for it, restart, and run `.\setup.cmd` again. |
+| Other devices can't open the link (Windows) | Windows Firewall is blocking them. Run `.\setup.cmd` again and accept the permission prompt. If you changed the ports in `.env`, delete the `local-subs` firewall rule first. |
 
 ## Roadmap
 
-- [ ] **Windows**: a native mode without Docker, using llama.cpp's Vulkan build (winget) for NVIDIA, AMD and Intel GPUs.
+- [x] **Windows**: a native mode without Docker, using llama.cpp's Windows builds (CUDA for NVIDIA, Vulkan for AMD and Intel).
 - [ ] **macOS**: a native mode on Apple Silicon (M1 or newer), using llama.cpp from Homebrew on the Metal GPU.
 - [ ] **CI** on Linux, Windows and macOS.
 
-Docker can't use the GPU on macOS, and on Windows only with NVIDIA cards, so both need a native mode. Want to help? Open an issue or a pull request.
+Docker can't use the GPU on macOS, so it needs a native mode, like Windows has. Want to help? Open an issue or a pull request.
 
 ## Contributing
 
@@ -215,7 +319,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/pytest
 ```
 
-The tests use fakes for llama.cpp, OpenSubtitles and the API, so they need no GPU. The code is in `src/api/` (translation API) and `src/addon/` (Stremio addon). The installers are `setup.sh` and `install.sh`.
+The tests use fakes for llama.cpp, OpenSubtitles and the API, so they need no GPU. The code is in `src/api/` (translation API) and `src/addon/` (Stremio addon). Each platform's installer and run scripts are in their own folder: `linux/` (shell scripts and the Docker files) and `windows/` (PowerShell scripts). `setup.sh`, `setup.cmd` and `local-subs.cmd` at the top only start them.
 
 ## Credits
 
