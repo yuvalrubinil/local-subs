@@ -71,7 +71,7 @@ In a terminal:
 
 ```bash
 sudo apt install -y git
-git clone https://github.com/yuvalrubinil/local_subs.git local-subs
+git clone https://github.com/yuvalrubinil/local-subs.git local-subs
 cd local-subs
 ./setup.sh
 ```
@@ -84,7 +84,7 @@ In PowerShell or Command Prompt:
 
 ```bat
 winget install --exact --id Git.Git
-git clone https://github.com/yuvalrubinil/local_subs.git local-subs
+git clone https://github.com/yuvalrubinil/local-subs.git local-subs
 cd local-subs
 .\setup.cmd
 ```

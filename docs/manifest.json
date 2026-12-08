@@ -3,10 +3,24 @@
   "version": "0.1.0",
   "name": "Local Subs",
   "description": "Self-hosted: translates subtitles into your language with a translation model running on your own GPU. You install it on your own computer; press Configure for the instructions.",
-  "resources": ["subtitles"],
-  "types": ["movie", "series"],
-  "idPrefixes": ["tt"],
+  "resources": [
+    "subtitles"
+  ],
+  "types": [
+    "movie",
+    "series"
+  ],
+  "idPrefixes": [
+    "tt"
+  ],
   "catalogs": [],
-  "logo": "https://yuvalrubinil.github.io/local_subs/logo.png",
-  "behaviorHints": {"configurable": true, "configurationRequired": true}
+  "logo": "https://yuvalrubinil.github.io/local-subs/logo.png",
+  "behaviorHints": {
+    "configurable": true,
+    "configurationRequired": true
+  },
+  "stremioAddonsConfig": {
+    "issuer": "https://stremio-addons.net",
+    "signature": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..Et1REMUJRGItKoO1lrftjA.MdwCwfmAwzUU13QHnG3oBvfXVwhhhPUgV7hZGk3GupqJbsV0zwdRDIJTDSA_OFff8yfZGaP5v7pKb1u-rV3A7brNO8yx_DdmGSw0wV4oocQmzldho-MR2GXrpyq9wrFY.k59aGIb2vauAkl61fdLkvg"
+  }
 }
