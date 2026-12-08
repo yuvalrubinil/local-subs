@@ -17,6 +17,7 @@
   <br>
   <img alt="Platform: Linux and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-2ea44f?style=flat-square">
   <a href="#roadmap"><img alt="macOS: in progress" src="https://img.shields.io/badge/macOS-in%20progress-lightgrey?style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -337,7 +338,8 @@ On the addon's configure page, **Translation API address** is only for setups wh
 
 - [x] **Windows**: a native mode without Docker, using llama.cpp's Windows builds (CUDA for NVIDIA, Vulkan for AMD and Intel).
 - [ ] **macOS**: a native mode on Apple Silicon (M1 or newer), using llama.cpp from Homebrew on the Metal GPU.
-- [ ] **CI** on Linux, Windows and macOS.
+- [x] **CI** on Linux and Windows: the tests run on every push and pull request.
+- [ ] **CI** on macOS, with the native mode.
 
 Docker can't use the GPU on macOS, so it needs a native mode, like Windows has. Want to help? Open an issue or a pull request.
 
@@ -357,3 +359,9 @@ The tests use fakes for llama.cpp, OpenSubtitles and the API, so they need no GP
 [Hy-MT2](https://huggingface.co/tencent/Hy-MT2-7B-GGUF) by Tencent · [llama.cpp](https://github.com/ggml-org/llama.cpp) · [OpenSubtitles](https://www.opensubtitles.org) · [local-ip.sh](https://local-ip.sh) · [Stremio](https://www.stremio.com)
 
 local-subs is an independent project. It isn't affiliated with Stremio, OpenSubtitles or Tencent.
+
+## License
+
+The code of local-subs is under the [MIT License](LICENSE).
+
+The translation model isn't part of this repository and isn't covered by that license. The installer downloads it from Hugging Face, and Tencent's own license applies to it: read it on the [model page](https://huggingface.co/tencent/Hy-MT2-7B-GGUF) before you use it.

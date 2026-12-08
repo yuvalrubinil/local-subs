@@ -144,7 +144,8 @@ info "Tuning:  $parallel parallel translations, context $ctx"
 BEGIN="# >>> set by install.sh (re-run it to update) >>>"
 END="# <<< set by install.sh <<<"
 env_src=.env; [ -f .env ] || env_src=.env.example
-user_env="$(awk -v b="$BEGIN" -v e="$END" '$0==b{skip=1;next} $0==e{skip=0;next} !skip' "$env_src")"
+# An earlier .env.example began with "l#", which Docker Compose rejects; repair a .env copied from it.
+user_env="$(awk -v b="$BEGIN" -v e="$END" '$0==b{skip=1;next} $0==e{skip=0;next} skip{next} NR==1{sub(/^l# /,"# ")} {print}' "$env_src")"
 user_has() { printf '%s\n' "$user_env" | grep -qE "^[[:space:]]*$1="; }
 
 block="$BEGIN"$'\n'
