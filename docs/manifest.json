@@ -1,0 +1,12 @@
+{
+  "id": "local.subs.translator",
+  "version": "0.1.0",
+  "name": "Local Subs",
+  "description": "Self-hosted: translates subtitles into your language with a translation model running on your own GPU. You install it on your own computer; press Configure for the instructions.",
+  "resources": ["subtitles"],
+  "types": ["movie", "series"],
+  "idPrefixes": ["tt"],
+  "catalogs": [],
+  "logo": "https://yuvalrubinil.github.io/local_subs/logo.png",
+  "behaviorHints": {"configurable": true, "configurationRequired": true}
+}
